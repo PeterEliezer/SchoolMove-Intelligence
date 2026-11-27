@@ -11,19 +11,25 @@ npm test
 npm run build
 ```
 
-## Backend coverage (Phase 1)
+## Backend coverage (Phases 1–2)
 
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details.
 - `GET /health` alias works.
 - `/api/health` is present in the OpenAPI schema.
 - Swagger docs are served at `/docs`.
 - Settings default to SQLite.
+- `GET /api/meta` reports phase 2 and module availability/status.
+- `alembic check` reports no schema drift.
 
-## Frontend coverage (Phase 1)
+## Frontend coverage (Phases 1–2)
 
-- Foundation screen renders the connected state using a mocked health response.
-- Foundation screen renders the error state when the API call rejects.
+- Foundation screen renders connected and error states using a mocked health response.
+- Login preview navigates to the selected role workspace and shows an error when no role is chosen.
+- Backend phase is displayed from the mocked `/api/meta` response.
+- Administrator sidebar and backend-driven placeholder phase are rendered.
+- Driver and parent bottom navigation and home states are rendered.
+- Role guard redirects unauthenticated preview users to the login screen.
 
 ## Not yet tested (later phases)
 
-Authentication and role isolation (especially parent isolation), trip lifecycle, boarding/exiting deduplication, passenger reconciliation, incident reporting, device simulation and hardware integration.
+Real authentication and authorization (especially parent isolation), trip lifecycle, boarding/exiting deduplication, passenger reconciliation, incident reporting, device simulation and hardware integration.

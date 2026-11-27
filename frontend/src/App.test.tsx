@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
+import FoundationPage from './pages/FoundationPage'
 import { getHealth } from './services/api'
 import type { HealthResponse } from './types/health'
 
@@ -27,16 +28,25 @@ describe('Phase 1 foundation screen', () => {
 
   it('shows a connected state when the backend responds', async () => {
     vi.mocked(getHealth).mockResolvedValue(healthyResponse)
-    render(<App />)
+    render(
+      <MemoryRouter>
+        <FoundationPage />
+      </MemoryRouter>,
+    )
 
     expect(await screen.findByText('Backend connected')).toBeInTheDocument()
     expect(screen.getByText('SQLITE')).toBeInTheDocument()
     expect(screen.getByText('Not connected')).toBeInTheDocument()
+    expect(screen.getByText(/Open UI preview/)).toBeInTheDocument()
   })
 
   it('shows an error state when the backend is unreachable', async () => {
     vi.mocked(getHealth).mockRejectedValue(new Error('network down'))
-    render(<App />)
+    render(
+      <MemoryRouter>
+        <FoundationPage />
+      </MemoryRouter>,
+    )
 
     expect(await screen.findByText('Backend unavailable')).toBeInTheDocument()
   })

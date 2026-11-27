@@ -1,0 +1,42 @@
+"""Backend-driven module availability used by UI placeholder screens."""
+
+from fastapi import APIRouter, Depends
+
+from app.core.config import Settings, get_settings
+from app.core.version import CURRENT_PHASE, PHASE_NAME
+from app.schemas.meta import MetaResponse, ModuleInfo
+
+router = APIRouter(tags=["meta"])
+
+# Keys must match the frontend module keys used in navigation.
+MODULES: list[ModuleInfo] = [
+    ModuleInfo(key="foundation", name="System foundation", phase=1, status="available"),
+    ModuleInfo(key="ui", name="UI foundation", phase=2, status="available"),
+    ModuleInfo(key="auth", name="Authentication", phase=3),
+    ModuleInfo(key="students", name="Student management", phase=4),
+    ModuleInfo(key="guardians", name="Guardian management", phase=4),
+    ModuleInfo(key="fleet", name="Fleet management", phase=5),
+    ModuleInfo(key="drivers", name="Driver management", phase=5),
+    ModuleInfo(key="routes", name="Routes and stops", phase=6),
+    ModuleInfo(key="trips", name="Trip management", phase=7),
+    ModuleInfo(key="fingerprint", name="Fingerprint enrollment", phase=8),
+    ModuleInfo(key="boarding", name="Boarding and exiting", phase=9),
+    ModuleInfo(key="gps", name="GPS and live map", phase=10),
+    ModuleInfo(key="parent", name="Parent application", phase=11),
+    ModuleInfo(key="driver", name="Driver application", phase=12),
+    ModuleInfo(key="safety", name="Safety center", phase=12),
+    ModuleInfo(key="notifications", name="Notifications", phase=9),
+    ModuleInfo(key="reports", name="Reports", phase=13),
+    ModuleInfo(key="hardware", name="Hardware integration", phase=14),
+]
+
+
+@router.get("/meta", response_model=MetaResponse, summary="Current phase and module availability")
+def get_meta(settings: Settings = Depends(get_settings)) -> MetaResponse:
+    return MetaResponse(
+        app=settings.app_name,
+        version=settings.version,
+        phase=CURRENT_PHASE,
+        phase_name=PHASE_NAME,
+        modules=MODULES,
+    )

@@ -8,6 +8,7 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/health` | API status, app version, phase and SQLite connection check |
+| GET | `/api/meta` | Current phase, phase name and module availability for UI placeholders |
 | GET | `/health` | Convenience alias (hidden from OpenAPI) |
 | GET | `/docs` | Swagger UI |
 | GET | `/openapi.json` | OpenAPI schema |
@@ -27,6 +28,21 @@ Example response:
     "detail": "connection verified"
   },
   "hardware_connected": false
+}
+```
+
+Example `/api/meta` response (abbreviated):
+
+```json
+{
+  "app": "SchoolMove Intelligence API",
+  "version": "0.1.0",
+  "phase": 2,
+  "phase_name": "UI foundation",
+  "modules": [
+    { "key": "ui", "name": "UI foundation", "phase": 2, "status": "available" },
+    { "key": "auth", "name": "Authentication", "phase": 3, "status": "planned" }
+  ]
 }
 ```
 

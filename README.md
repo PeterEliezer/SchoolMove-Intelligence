@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 1 — Project foundation only.**
-> The system currently verifies frontend ↔ backend ↔ SQLite communication. Login, dashboards, trips, GPS, notifications and hardware are deliberately **not implemented yet**. See [Phase 1 report](#phase-1-report).
+> **Current status: Phase 2 — UI foundation.**
+> The system verifies frontend ↔ backend ↔ SQLite communication and provides navigateable administrator, driver and parent interface shells. The login is an explicitly labelled **UI preview** — it does not authenticate. Trips, GPS, notifications, real login and hardware are deliberately **not implemented yet**. See [Phase 2 report](#phase-2-report).
 
 ---
 
@@ -96,10 +96,17 @@ npm run dev
 | --- | --- |
 | http://127.0.0.1:5173 | Frontend foundation screen (live API health check) |
 | http://127.0.0.1:8000/api/health | Backend + SQLite health JSON |
+| http://127.0.0.1:8000/api/meta | Current phase and module availability |
 | http://127.0.0.1:8000/docs | FastAPI Swagger documentation |
 | http://127.0.0.1:8000/openapi.json | OpenAPI schema |
 
 The frontend shows **Backend connected** when the health endpoint responds. If the backend is stopped, it shows an error state with a retry button.
+
+## UI preview mode (Phase 2)
+
+Open http://127.0.0.1:5173 and choose **Open UI preview**. The login screen lets you select Administrator, Driver or Parent to explore the role layouts. This is **not authentication**: no credentials are sent, checked or stored. A visible `PREVIEW MODE` banner appears on every preview screen. Real JWT login and role enforcement are implemented in Phase 3.
+
+Placeholder modules show the phase reported by `GET /api/meta`, so availability text comes from the backend rather than being hardcoded in the frontend.
 
 ---
 
@@ -218,7 +225,39 @@ SchoolMove_Intelligence/
 - Starlette emits a deprecation warning recommending `httpx2` for its test client; tests pass and this is non-blocking.
 
 **Next phase**
-- Phase 2: design system, reusable components, navigation, login screen shell, admin/driver/parent layouts.
+- Phase 2 — completed; see report below.
+
+---
+
+## Phase 2 report
+
+**Files created**
+- Frontend: `src/components/{AppLogo,DemoBanner}.tsx`, `src/components/ui/*` (Button, Card, Badge, Field, EmptyState, PageHeader, Spinner, Toast), `src/config/navigation.ts`, `src/features/auth/{AuthPreviewContext,RoleGuard}.tsx`, `src/hooks/useMeta.ts`, `src/services/meta.ts`, `src/types/meta.ts`, `src/layouts/{AdminLayout,MobileLayout}.tsx`, `src/pages/{FoundationPage,LoginPage,ModulePlaceholderPage}.tsx`, admin/driver/parent home pages and three test files.
+- Backend: `app/core/version.py`, `app/schemas/meta.py`, `app/api/meta.py`, `app/tests/test_meta.py`.
+
+**Files modified**
+- `backend/app/api/{health,router}.py` (phase constant, meta router), `backend/app/tests/test_health.py`, `frontend/src/{App,main}.tsx`, `frontend/src/App.test.tsx`, `frontend/package.json` (user-event test dependency), this README and API/testing docs.
+
+**Functionality implemented**
+- Reusable design-system components using the specified navy/teal/amber/red/green palette, responsive cards, badges, fields, empty states, toasts and loading states.
+- React Router navigation: foundation screen, login preview, administrator sidebar (12 modules, mobile drawer), driver and parent bottom-tab shells.
+- Admin overview skeleton with six metric placeholders, map and activity empty states, all honestly labelled with the phase that will connect them.
+- Backend-driven module availability via `GET /api/meta`; placeholder pages read phase/status from the API with loading/error/retry states.
+- Clearly labelled preview role selection in `sessionStorage`. It is **not authentication** and does not check or store credentials.
+
+**Tests performed**
+- `pytest`: 6 passed; `alembic check`: no schema drift.
+- Vitest: 9 passed across 3 files (foundation states, login preview navigation, layouts and role guard).
+- `npm run build`: TypeScript and Vite production build succeeded.
+- Note: a final rerun after a test-only assertion change was blocked by machine resource exhaustion (approximately 470 MB free RAM and a nearly full C: drive). Vitest was then configured to use a single sequential worker to reduce memory use on constrained machines.
+
+**Remaining issues / honest limitations**
+- Login is a UI preview only — no real authentication, JWT or authorization yet (Phase 3).
+- All feature modules are navigation shells; no student, trip, GPS, incident or report data exists yet.
+- No PWA manifest/service worker yet (planned with the mobile applications).
+
+**Next phase**
+- Phase 3: JWT authentication, password hashing and real role-based access control.
 
 ---
 
