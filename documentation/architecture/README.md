@@ -94,6 +94,22 @@ Driver workspace         ──> 403 <───┘
 - The admin screen loads students, routes, buses and route stops through the existing people/fleet services; the parent screen reuses the guardian-scoped assignment endpoint and degrades gracefully if it fails.
 - No schema migration was needed: the model and table already existed in the Phase 1 schema.
 
+## Phase 7 trip scheduling and lifecycle
+
+```
+Admin trips screen ──┐
+                     ├─> /api/trips ─> SQLite
+Driver workspace ────┘        │
+                              └─> start / complete / delay / cancel
+```
+
+- `app/api/trip_access.py` scopes reads: admins see every trip, drivers see only trips assigned to their profile, and guardians see only trips whose route appears on an active assignment for a linked child.
+- `app/api/trips.py` separates scheduling (`POST`/`PATCH`) from lifecycle actions. Illegal transitions return 409; starting a trip also rejects a second active trip for the same bus or driver.
+- `app/services/trips.py` flattens route, bus and driver relationships, deriving the driver display name from the linked user account without exposing the user record.
+- `PATCH` cannot change status; every status change must go through a lifecycle endpoint so timestamps and conflict checks stay consistent.
+- Admin Trips, driver home and driver workspace screens share `src/services/trips.ts`; lifecycle buttons are disabled for invalid states and cancel/delete use two-step confirmation.
+- No schema migration was needed: the `trips` model and its foreign keys already existed in the Phase 1 schema.
+
 ## Data integrity decisions
 
 - Enums are stored as their **values** (`active`, `boarding`, `fingerprint`, …) using portable SQLAlchemy `Enum` types with CHECK constraints.

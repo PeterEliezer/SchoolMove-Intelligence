@@ -10,7 +10,9 @@ import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
 import AdminRoutesPage from './pages/admin/AdminRoutesPage'
 import AdminStudentsPage from './pages/admin/AdminStudentsPage'
+import AdminTripsPage from './pages/admin/AdminTripsPage'
 import DriverHomePage from './pages/driver/DriverHomePage'
+import DriverTripPage from './pages/driver/DriverTripPage'
 import FoundationPage from './pages/FoundationPage'
 import LoginPage from './pages/LoginPage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
@@ -38,6 +40,7 @@ export default function App() {
         <Route path="drivers" element={<AdminDriversPage />} />
         <Route path="routes" element={<AdminRoutesPage />} />
         <Route path="assignments" element={<AdminAssignmentsPage />} />
+        <Route path="trips" element={<AdminTripsPage />} />
         {adminNavItems
           .filter(
             (item) =>
@@ -47,7 +50,8 @@ export default function App() {
               item.to !== '/admin/fleet' &&
               item.to !== '/admin/drivers' &&
               item.to !== '/admin/routes' &&
-              item.to !== '/admin/assignments',
+              item.to !== '/admin/assignments' &&
+              item.to !== '/admin/trips',
           )
           .map((item) => (
             <Route
@@ -73,6 +77,7 @@ export default function App() {
         }
       >
         <Route index element={<DriverHomePage />} />
+        <Route path="trip" element={<DriverTripPage />} />
         {driverTabs
           .filter((tab) => tab.to !== '/driver')
           .map((tab) => (

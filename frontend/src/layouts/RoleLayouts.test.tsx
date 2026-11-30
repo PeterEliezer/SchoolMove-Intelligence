@@ -46,6 +46,17 @@ vi.mock('../services/fleet', () => ({
   updateRoute: vi.fn(),
   updateStop: vi.fn(),
 }))
+vi.mock('../services/trips', () => ({
+  cancelTrip: vi.fn(),
+  completeTrip: vi.fn(),
+  createTrip: vi.fn(),
+  delayTrip: vi.fn(),
+  deleteTrip: vi.fn(),
+  describeTripsError: vi.fn((error: unknown) => String(error)),
+  listTrips: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  startTrip: vi.fn(),
+  updateTrip: vi.fn(),
+}))
 vi.mock('../pages/LoginPage', () => ({
   default: () => <h2>Sign in</h2>,
 }))
@@ -53,8 +64,8 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 6,
-  phase_name: 'Student transport assignment management',
+  phase: 7,
+  phase_name: 'Trip scheduling and lifecycle management',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
     { key: 'students', name: 'Student management', phase: 4, status: 'available' },
@@ -69,6 +80,7 @@ const meta: MetaResponse = {
       phase: 6,
       status: 'available',
     },
+    { key: 'trips', name: 'Trip management', phase: 7, status: 'available' },
     { key: 'gps', name: 'GPS and live map', phase: 10, status: 'planned' },
   ],
 }
@@ -130,7 +142,7 @@ describe('Role layouts and guard', () => {
 
     const nav = await screen.findByRole('navigation', { name: 'Driver navigation' })
     expect(within(nav).getByRole('link', { name: 'Passengers' })).toBeInTheDocument()
-    expect(screen.getByText('No active trip')).toBeInTheDocument()
+    expect(await screen.findByText('No active or scheduled trip')).toBeInTheDocument()
   })
 
   it('shows parent bottom navigation for a guardian account', async () => {

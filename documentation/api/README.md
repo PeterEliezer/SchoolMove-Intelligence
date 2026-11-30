@@ -33,6 +33,15 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/transport-assignments/{id}` | admin or guardian | Assignment details with nested student, route, bus and stops |
 | PATCH | `/api/transport-assignments/{id}` | admin | Update an assignment |
 | DELETE | `/api/transport-assignments/{id}` | admin | Remove an assignment |
+| GET | `/api/trips` | admin, driver or guardian | Paginated trip list (`q`, `status`, `trip_type`, `driver_id`, `route_id`, `bus_id`, `limit`, `offset`), scoped by role |
+| POST | `/api/trips` | admin | Schedule a trip |
+| GET | `/api/trips/{id}` | admin, driver or guardian | Trip details (scoped by role) |
+| PATCH | `/api/trips/{id}` | admin | Reschedule or reassign a trip |
+| DELETE | `/api/trips/{id}` | admin | Delete an unreferenced trip |
+| POST | `/api/trips/{id}/start` | admin or assigned driver | Start a scheduled/delayed trip |
+| POST | `/api/trips/{id}/complete` | admin or assigned driver | Complete an active trip |
+| POST | `/api/trips/{id}/delay` | admin or assigned driver | Mark a scheduled trip delayed |
+| POST | `/api/trips/{id}/cancel` | admin or assigned driver | Cancel a scheduled/delayed trip |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -224,9 +233,30 @@ Responses include nested `student`, `route`, `bus`, `pickup_stop` and `dropoff_s
 
 Admins see all assignments; guardians see only assignments for students linked through `StudentGuardian`; drivers receive 403. Updates revalidate all references, so changing a route requires stops from that route. Deleting an assignment is allowed and immediately removes it from route `student_count` and guardian bus/route scoping.
 
+## Trips (Phase 7)
+
+Schedule a trip by joining an existing route, bus and driver:
+
+```http
+POST /api/trips
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+  "route_id": 1,
+  "bus_id": 1,
+  "driver_id": 1,
+  "trip_type": "morning",
+  "scheduled_start": "2026-12-20T10:30:00"
+}
+```
+
+Responses include nested `route`, `bus` and `driver` summaries plus `status`, `scheduled_start`, `actual_start`, `actual_end` and `created_at`. Referenced route/bus/driver ids must exist (422). `PATCH` changes only scheduling/reassignment fields; status cannot be set through create or update. List responses use `{ items, total, limit, offset }` and support `q` across route, bus, driver code and driver username plus the status/type/id filters listed in the endpoint table.
+
+Lifecycle actions are separate POST endpoints. `start` accepts `scheduled` or `delayed`, sets `actual_start`, and returns 409 if the bus or driver already has another active trip. `complete` accepts only `active` and sets `actual_end`. `delay` accepts only `scheduled`; `cancel` accepts `scheduled` or `delayed`. Illegal transitions return 409. Admins may perform every action; drivers may act only on trips assigned to their profile. Guardians may read trips whose route is used by an active assignment for a linked child, but may not perform lifecycle actions.
+
 ## Planned in later phases (not implemented)
 
-- `/api/trips` and trip lifecycle management
 - `/api/events/boarding`, `/api/events/exiting`, `/api/trips/{id}/passengers`
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - `/api/incidents`, `/api/notifications`, `/api/reports/*`

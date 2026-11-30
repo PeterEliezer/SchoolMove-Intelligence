@@ -1,6 +1,6 @@
-# Testing (Phases 1–6)
+# Testing (Phases 1–7)
 
-Latest verified totals: **57 backend tests passed**, **33 frontend tests passed across 6 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **66 backend tests passed**, **39 frontend tests passed across 7 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 6 and module availability/status (assignments, fleet, drivers and routes available).
+- `GET /api/meta` reports phase 7 and module availability/status (trips, assignments, fleet, drivers and routes available).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -41,6 +41,10 @@ npm run build
 - Assignment validation: missing references, stops from another route, active duplicates (409) and inactive history rows.
 - Assignment updates: nullable bus/stops, duplicate protection on reactivation, route switching with route-specific stops and 404 for unknown ids.
 - Assignment deletion and role scopes: admins manage all rows, guardians see only linked children, drivers get 403, and anonymous callers get 401.
+- Trip scheduling: nested route/bus/driver responses, `q`/`status`/`trip_type`/`driver_id`/`route_id`/`bus_id` filters, pagination and reference validation.
+- Trip updates: rescheduling/reassignment, extra/status fields and explicit nulls rejected, active reassignment conflict (409), and 404 for unknown ids.
+- Trip lifecycle: scheduled/delayed → active → completed, delay/cancel paths, illegal transitions (409) and the active bus/driver conflict guard.
+- Trip role scopes: admins manage all trips, drivers manage only their own, guardians see only linked children's routes, and anonymous callers get 401.
 - `alembic check` reports no schema drift.
 
 Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
@@ -59,6 +63,8 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Driver home shows assigned buses from the scoped API with loading/error/empty states.
 - Admin assignments screen lists and creates assignments, reloads stops when the route changes and confirms deletes in two steps.
 - Parent children cards show guardian-scoped route, bus and stop details without hiding the child list when assignment loading fails.
+- Admin trips screen lists nested trip details, schedules trips from the form and starts a scheduled trip in one click.
+- Driver trip workspace shows only scoped trips with lifecycle actions, and driver home highlights the active trip.
 - Admin overview and parent home use real API counts/lists rather than hardcoded values.
 - Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
 
@@ -66,4 +72,4 @@ Frontend tests mock the Axios layer; they verify UI behaviour and API contract u
 
 ## Not yet tested (later phases)
 
-Trip lifecycle, boarding/exiting deduplication, passenger reconciliation, incident reporting, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
+Boarding/exiting deduplication, passenger reconciliation, fingerprint enrolment, incident reporting, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.

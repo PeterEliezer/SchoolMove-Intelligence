@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 6 — Student transport assignment management.**
-> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, and student transport assignments linking children to routes, buses and stops with the same role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 6 report](#phase-6-report).
+> **Current status: Phase 7 — Trip scheduling and lifecycle management.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, and scheduled trips with a guarded start → complete lifecycle. Drivers manage only their own trips and guardians see only trips linked to their children. Fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 7 report](#phase-7-report).
 
 ---
 
@@ -187,6 +187,21 @@ curl http://127.0.0.1:8000/api/transport-assignments -H "Authorization: Bearer $
 
 Referenced students, routes, buses and stops must exist, both stops must belong to the chosen route (HTTP 422), and only one active assignment is allowed per student/route/date (HTTP 409). Changing the route requires stops from that route. Assignment changes immediately update route student counts and guardian-visible buses/routes.
 
+## Trip scheduling and lifecycle (Phase 7)
+
+Sign in as `admin` to open **Trips** and schedule a route, bus, driver, trip type and departure time. The admin list supports search plus status/type filters and can reschedule or reassign a trip. Start, complete, delay and cancel are separate lifecycle actions; cancel and delete require confirmation.
+
+```powershell
+# Schedule a morning trip
+curl -X POST http://127.0.0.1:8000/api/trips -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"route_id":1,"bus_id":1,"driver_id":1,"trip_type":"morning","scheduled_start":"2026-12-20T10:30:00"}'
+
+# Driver starts and completes their own trip
+curl -X POST http://127.0.0.1:8000/api/trips/1/start -H "Authorization: Bearer $DRIVER_TOKEN"
+curl -X POST http://127.0.0.1:8000/api/trips/1/complete -H "Authorization: Bearer $DRIVER_TOKEN"
+```
+
+Only `scheduled` or `delayed` trips can start; only `active` trips can complete; delay applies to `scheduled` trips; cancel applies to `scheduled` or `delayed` trips. Starting a trip sets `actual_start` and rejects the action with HTTP 409 if the same bus or driver already has another active trip. Admins see all trips, drivers see only their assigned trips, and guardians see only trips on routes used by active assignments for their linked children.
+
 ---
 
 ## Tests
@@ -250,13 +265,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth, users, students, guardians, transport assignments, buses, drivers, routes and stops routers
+│   │   ├── api/            # health, meta, auth, people, assignments, fleet and trips routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response/request schemas (people, assignments, fleet, auth)
-│   │   ├── services/       # response-flattening helpers (people, assignments, fleet)
-│   │   └── tests/          # pytest API, authentication, people, assignment and fleet tests
+│   │   ├── schemas/        # Pydantic response/request schemas (auth, people, assignments, fleet, trips)
+│   │   ├── services/       # response-flattening helpers (people, assignments, fleet, trips)
+│   │   └── tests/          # pytest API, authentication, people, assignment, fleet and trip tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -264,7 +279,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth, token storage, people, assignment and fleet API calls
+│   │   ├── services/       # Axios client, auth, token storage, people, assignment, fleet and trip API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -440,12 +455,13 @@ SchoolMove_Intelligence/
 
 **Remaining issues / honest limitations**
 - At the end of Phase 5, guardian bus/route scoping was API-only; the assignment UI and parent view arrived in Phase 6.
-- Buses are not yet connected to routes directly; trips (Phase 7) will join buses, drivers, routes and students.
+- Trips join buses, drivers and routes, but there is no student manifest until boarding events arrive in Phase 9.
 - No device IDs are registered with hardware; `hardware_connected` remains `false`.
 - Route and stop edits have no map picker yet — coordinates are entered numerically.
 
 **Next phase**
 - Phase 6 — completed; see report below.
+- Phase 7 — completed; see report below.
 
 ---
 
@@ -473,12 +489,46 @@ SchoolMove_Intelligence/
 - API tests cover nested responses, filters, reference/stop validation, duplicate protection, route switching, deletion, guardian scoping and driver denial.
 
 **Remaining issues / honest limitations**
-- Trips are not implemented yet, so assignments are not consumed by a live trip lifecycle.
+- Trips were not implemented at the end of Phase 6; Phase 7 now uses active assignments for guardian trip scoping.
 - Stop selection is numeric/text-based; there is no map picker.
 - Guardians can view assignment details but cannot request changes.
 
 **Next phase**
-- Phase 7: trip scheduling and lifecycle management.
+- Phase 7 — completed; see report below.
+
+---
+
+## Phase 7 report
+
+**Files created**
+- Backend: `app/schemas/trips.py`, `app/api/trip_access.py`, `app/api/trips.py`, `app/services/trips.py`, `app/tests/test_trips.py`.
+- Frontend: `src/types/trips.ts`, `src/services/trips.ts`, `src/pages/admin/AdminTripsPage.tsx`, `src/pages/driver/DriverTripPage.tsx`, `src/pages/TripsPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/App.tsx`, `src/pages/driver/DriverHomePage.tsx`, `src/layouts/RoleLayouts.test.tsx`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `GET/POST/PATCH/DELETE /api/trips` with nested route/bus/driver summaries, `q`/`status`/`trip_type`/`driver_id`/`route_id`/`bus_id` filters and pagination.
+- Lifecycle actions `start`, `complete`, `delay` and `cancel` with legal transitions, `actual_start`/`actual_end` timestamps and a 409 conflict when a bus or driver already has an active trip; updates reject null fields and cannot move an active trip onto a busy bus/driver.
+- Role scoping: admins manage all trips; drivers see and manage only their own trips; guardians see only trips for routes used by active assignments of their linked children; anonymous callers receive 401.
+- Admin Trips screen with create/edit forms, status/type filters, two-step cancel/delete and single-click start/complete/delay; driver workspace and home screen show only scoped trips with the actions allowed to a driver.
+- Meta and navigation now report Phase 7 with `trips` available. No schema migration was needed: the `trips` table already existed in the Phase 1 schema.
+
+**Tests performed**
+- `pytest`: 66 passed; `alembic check`: no schema drift.
+- Vitest: 39 passed across 7 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover scheduling, filtering, nested responses, reference validation, rescheduling, all lifecycle transitions, active-trip conflicts, role scoping and deletion.
+
+**Remaining issues / honest limitations**
+- No student manifest or passenger reconciliation until boarding/exiting events arrive in Phase 9.
+- Statuses are explicit actions only; there is no clock-based automatic start/complete scheduler.
+- There is no map-based route selection or conflict calendar view for drivers.
+- Guardian trip visibility is inherited from active route assignments, not from individual trip bookings.
+
+**Next phase**
+- Phase 8: fingerprint enrolment and sensor template metadata.
 
 ---
 
