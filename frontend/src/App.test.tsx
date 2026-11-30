@@ -37,7 +37,7 @@ describe('Phase 1 foundation screen', () => {
     expect(await screen.findByText('Backend connected')).toBeInTheDocument()
     expect(screen.getByText('SQLITE')).toBeInTheDocument()
     expect(screen.getByText('Not connected')).toBeInTheDocument()
-    expect(screen.getByText(/Open UI preview/)).toBeInTheDocument()
+    expect(screen.getByText(/Sign in to workspace/)).toBeInTheDocument()
   })
 
   it('shows an error state when the backend is unreachable', async () => {

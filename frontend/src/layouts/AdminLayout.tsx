@@ -6,11 +6,11 @@ import { DemoBanner } from '../components/DemoBanner'
 import { Badge, buttonClasses } from '../components/ui'
 import { useToast } from '../components/ui'
 import { adminNavGroups, adminNavItems } from '../config/navigation'
-import { useAuthPreview } from '../features/auth/AuthPreviewContext'
+import { useAuth } from '../features/auth/AuthContext'
 
 export function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const { signOutPreview } = useAuthPreview()
+  const { user, signOut } = useAuth()
   const { notify } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
@@ -18,8 +18,8 @@ export function AdminLayout() {
     adminNavItems.find((item) => item.to === location.pathname)?.label ?? 'Overview'
 
   const handleSignOut = () => {
-    signOutPreview()
-    notify('Preview session ended.', 'success')
+    signOut()
+    notify('Signed out.', 'success')
     navigate('/login')
   }
 
@@ -69,7 +69,7 @@ export function AdminLayout() {
           onClick={handleSignOut}
           className={`${buttonClasses('ghost', 'sm')} mt-4 w-full justify-start`}
         >
-          <LogOut size={15} aria-hidden="true" /> End preview
+          <LogOut size={15} aria-hidden="true" /> Sign out
         </button>
       </aside>
 
@@ -95,7 +95,7 @@ export function AdminLayout() {
             </div>
             <div className="mt-6 flex-1">{navList}</div>
             <button type="button" onClick={handleSignOut} className={buttonClasses('secondary', 'sm')}>
-              <LogOut size={15} aria-hidden="true" /> End preview
+              <LogOut size={15} aria-hidden="true" /> Sign out
             </button>
           </aside>
         </div>
@@ -117,7 +117,8 @@ export function AdminLayout() {
             </p>
             <h1 className="truncate text-base font-bold">{currentTitle}</h1>
           </div>
-          <Badge tone="amber">PREVIEW</Badge>
+          <span className="max-w-32 truncate text-xs text-slate-500">{user?.username}</span>
+          <Badge tone="teal">SIGNED IN</Badge>
         </header>
 
         <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">

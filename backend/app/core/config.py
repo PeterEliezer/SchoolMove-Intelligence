@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: str = DEFAULT_DATABASE_URL
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
-    secret_key: str = "dev-only-change-me"
+    secret_key: str = "dev-only-secret-key-replace-before-deployment-0001"
+    access_token_expire_minutes: int = 60
 
     @property
     def allowed_origins(self) -> list[str]:

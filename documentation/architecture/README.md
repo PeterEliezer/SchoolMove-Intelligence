@@ -1,4 +1,4 @@
-# Architecture (Phase 1)
+# Architecture (Phases 1–3)
 
 ## One system, one database
 
@@ -26,6 +26,25 @@ Administrators, drivers, parents and devices all use the **same** backend and th
 | Schema | SQLAlchemy declarative models in `backend/app/models/` |
 | Migrations | Alembic, `render_as_batch=True` for SQLite DDL |
 | Validation | Pydantic v2 response/request models |
+
+## Phase 3 authentication flow
+
+```
+Browser (sessionStorage: JWT)
+   |  Authorization: Bearer <token>  (Axios request interceptor)
+   v
+FastAPI oauth2_scheme -> decode_access_token -> get_current_user -> get_current_active_user
+   |                                                        |
+   |                                                        +-> require_roles(UserRole.ADMIN)
+   v
+SQLAlchemy User lookup in the same SQLite database
+```
+
+- Passwords are hashed with bcrypt in `app/core/security.py`; only `password_hash` is stored.
+- JWTs are HS256, signed with `SECRET_KEY`, include `sub`/`role`/`iss`/`iat`/`exp`/`type`, and expire after `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- `app/core/dependencies.py` centralizes 401/403 handling. Feature routers opt into roles with `require_roles(...)`.
+- The frontend maps backend `guardian` to the `/parent` workspace and restores sessions through `GET /api/auth/me`.
+- There is no token revocation or refresh token in this phase; sign-out clears browser storage.
 
 ## Data integrity decisions
 

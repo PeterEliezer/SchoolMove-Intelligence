@@ -62,7 +62,7 @@ export default function FoundationPage() {
             </div>
           </div>
           <Link to="/login" className={buttonClasses('secondary', 'sm')}>
-            Open UI preview <ArrowRight size={14} aria-hidden="true" />
+            Sign in to workspace <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>
       </header>

@@ -1,36 +1,48 @@
 import { useState, type FormEvent } from 'react'
+import { AxiosError } from 'axios'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, BusFront, LayoutDashboard, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { AppLogo } from '../components/AppLogo'
 import { DemoBanner } from '../components/DemoBanner'
 import { Badge, Button, Card, Field, Spinner, useToast } from '../components/ui'
-import { useAuthPreview, type PreviewRole } from '../features/auth/AuthPreviewContext'
+import { useAuth } from '../features/auth/AuthContext'
 import { useMeta } from '../hooks/useMeta'
+import { describeApiError } from '../services/api'
+import { appRoleFor } from '../types/auth'
 
-const roles: { key: PreviewRole; label: string; icon: typeof LayoutDashboard }[] = [
-  { key: 'admin', label: 'Administrator', icon: LayoutDashboard },
-  { key: 'driver', label: 'Driver', icon: BusFront },
-  { key: 'parent', label: 'Parent', icon: Users },
+const demoAccounts = [
+  { username: 'admin', password: 'admin123', label: 'Administrator' },
+  { username: 'driver', password: 'driver123', label: 'Driver' },
+  { username: 'parent', password: 'parent123', label: 'Parent' },
 ]
 
 export default function LoginPage() {
-  const [selectedRole, setSelectedRole] = useState<PreviewRole | null>(null)
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const { signInPreview } = useAuthPreview()
+  const [submitting, setSubmitting] = useState(false)
+  const { signIn } = useAuth()
   const { notify } = useToast()
   const navigate = useNavigate()
   const meta = useMeta()
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!selectedRole) {
-      setError('Choose a role to preview.')
-      return
-    }
     setError('')
-    signInPreview(selectedRole)
-    notify('Preview mode started — no credentials were checked.', 'success')
-    navigate(`/${selectedRole}`)
+    setSubmitting(true)
+    try {
+      const user = await signIn(username.trim(), password)
+      notify(`Signed in as ${user.username}.`, 'success')
+      navigate(`/${appRoleFor(user.role)}`)
+    } catch (caught) {
+      const message =
+        caught instanceof AxiosError && caught.response?.status === 401
+          ? 'Incorrect username or password.'
+          : describeApiError(caught)
+      setError(message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -64,71 +76,71 @@ export default function LoginPage() {
           <div className="lg:hidden">
             <AppLogo />
           </div>
-          <DemoBanner context="Login screen" />
+          <DemoBanner context="Sign in screen" />
 
           <Card className="p-6 sm:p-8">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-bold tracking-tight">Sign in</h2>
-                <p className="mt-1 text-xs text-slate-500">Select a workspace to explore</p>
+                <p className="mt-1 text-xs text-slate-500">Use your SchoolMove account</p>
               </div>
               <ShieldCheck size={22} className="text-teal" aria-hidden="true" />
             </div>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Workspace
-                </p>
-                <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Preview role">
-                  {roles.map((role) => (
-                    <button
-                      key={role.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedRole === role.key}
-                      onClick={() => {
-                        setSelectedRole(role.key)
-                        setError('')
-                      }}
-                      className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-semibold transition ${
-                        selectedRole === role.key
-                          ? 'border-teal bg-teal/10 text-teal'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      <role.icon size={18} aria-hidden="true" />
-                      {role.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <Field
                 id="username"
+                name="username"
                 label="Username"
-                autoComplete="off"
-                placeholder="Not required in preview"
+                autoComplete="username"
+                placeholder="Your username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                required
               />
               <Field
                 id="password"
+                name="password"
                 label="Password"
                 type="password"
-                autoComplete="off"
-                placeholder="Not required in preview"
-                hint="Fields are inactive in this preview. Nothing is sent or stored."
+                autoComplete="current-password"
+                placeholder="Your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
               />
 
-              {error && <p className="text-xs font-medium text-brand-red">{error}</p>}
+              {error && (
+                <p role="alert" className="text-xs font-medium text-brand-red">
+                  {error}
+                </p>
+              )}
 
-              <Button type="submit" className="w-full">
-                Continue in preview <ArrowRight size={16} aria-hidden="true" />
+              <Button type="submit" disabled={submitting} className="w-full">
+                {submitting ? (
+                  <>
+                    <Spinner /> Signing in…
+                  </>
+                ) : (
+                  <>
+                    Sign in <ArrowRight size={16} aria-hidden="true" />
+                  </>
+                )}
               </Button>
             </form>
 
-            <p className="mt-5 text-center text-xs text-slate-500">
-              Real JWT login and role enforcement are implemented in Phase 3.
-            </p>
+            <details className="mt-5 rounded-xl border border-slate-200 bg-canvas px-3 py-2 text-xs text-slate-600">
+              <summary className="cursor-pointer font-semibold">Local demo accounts</summary>
+              <ul className="mt-2 space-y-1">
+                {demoAccounts.map((account) => (
+                  <li key={account.username}>
+                    {account.label}: <code>{account.username}</code> /{' '}
+                    <code>{account.password}</code>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-slate-500">Development only — never use these in deployment.</p>
+            </details>
           </Card>
 
           <div className="flex items-center justify-between text-xs text-slate-500">

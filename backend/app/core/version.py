@@ -1,4 +1,4 @@
 """Single source of truth for the current implementation phase."""
 
-CURRENT_PHASE = 2
-PHASE_NAME = "UI foundation"
+CURRENT_PHASE = 3
+PHASE_NAME = "Authentication and access control"

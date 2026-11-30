@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 2 — UI foundation.**
-> The system verifies frontend ↔ backend ↔ SQLite communication and provides navigateable administrator, driver and parent interface shells. The login is an explicitly labelled **UI preview** — it does not authenticate. Trips, GPS, notifications, real login and hardware are deliberately **not implemented yet**. See [Phase 2 report](#phase-2-report).
+> **Current status: Phase 3 — Authentication and access control.**
+> The frontend verifies frontend ↔ backend ↔ SQLite communication, provides role layouts and now enforces **real JWT login** with bcrypt password hashing and role-based access control. Business modules (students, trips, GPS, notifications, reports) and hardware remain **not implemented yet**. See [Phase 3 report](#phase-3-report).
 
 ---
 
@@ -58,6 +58,25 @@ npm install
 
 ---
 
+## Seed local demo users (once)
+
+The database starts with no users. Create the development accounts from the backend folder:
+
+```powershell
+cd C:\Users\LENOVO\SchoolMove_Intelligence\backend
+.\.venv\Scripts\python.exe scripts\seed_demo_users.py
+```
+
+| Username | Password | Role | Workspace |
+| --- | --- | --- | --- |
+| `admin` | `admin123` | administrator | `/admin` |
+| `driver` | `driver123` | driver | `/driver` |
+| `parent` | `parent123` | guardian | `/parent` |
+
+The script never overwrites an existing username. These accounts are for local prototyping only — do not use them in any real deployment. Additional users can be created by an administrator via `POST /api/users`.
+
+---
+
 ## Run locally (Step 2 — two terminals)
 
 **Terminal 1 — backend:**
@@ -97,16 +116,20 @@ npm run dev
 | http://127.0.0.1:5173 | Frontend foundation screen (live API health check) |
 | http://127.0.0.1:8000/api/health | Backend + SQLite health JSON |
 | http://127.0.0.1:8000/api/meta | Current phase and module availability |
+| `POST http://127.0.0.1:8000/api/auth/login` | JSON username/password → JWT + user |
+| `GET http://127.0.0.1:8000/api/auth/me` | Current user (requires `Authorization: Bearer …`) |
 | http://127.0.0.1:8000/docs | FastAPI Swagger documentation |
 | http://127.0.0.1:8000/openapi.json | OpenAPI schema |
 
 The frontend shows **Backend connected** when the health endpoint responds. If the backend is stopped, it shows an error state with a retry button.
 
-## UI preview mode (Phase 2)
+## Sign in (Phase 3)
 
-Open http://127.0.0.1:5173 and choose **Open UI preview**. The login screen lets you select Administrator, Driver or Parent to explore the role layouts. This is **not authentication**: no credentials are sent, checked or stored. A visible `PREVIEW MODE` banner appears on every preview screen. Real JWT login and role enforcement are implemented in Phase 3.
+Open http://127.0.0.1:5173 and choose **Sign in to workspace**. Enter one of the seeded demo credentials (also listed on the login screen). The frontend sends them to `POST /api/auth/login`; the backend checks the bcrypt hash and returns a signed HS256 JWT. The token is kept in `sessionStorage` and attached to every API request as `Authorization: Bearer …`. The frontend calls `GET /api/auth/me` on page load to restore the session, and the route guard redirects to sign-in when the token is missing, invalid or does not match the workspace role. `guardian` accounts use the `/parent` workspace.
 
-Placeholder modules show the phase reported by `GET /api/meta`, so availability text comes from the backend rather than being hardcoded in the frontend.
+Passwords are never stored in plain text, and user responses never include password hashes. Business endpoints use FastAPI dependencies to require an authenticated user and, where appropriate, the `admin` role. Signing out removes the token from browser storage; there is no server-side token revocation yet.
+
+Placeholder modules still show the phase reported by `GET /api/meta`, so availability text comes from the backend rather than being hardcoded in the frontend.
 
 ---
 
@@ -157,7 +180,8 @@ Defaults:
 
 - `DATABASE_URL` → absolute path to `backend/schoolmove.db`
 - `CORS_ORIGINS` → `http://127.0.0.1:5173,http://localhost:5173`
-- `SECRET_KEY` → development-only placeholder (JWT is added in Phase 3; replace before any deployment)
+- `SECRET_KEY` → development-only signing key for JWTs (must be replaced with a long random value before any deployment; changing it invalidates existing tokens)
+- `ACCESS_TOKEN_EXPIRE_MINUTES` → access token lifetime, default 60
 - Frontend API base URL → `http://127.0.0.1:8000`; override by copying `frontend/.env.example` to `frontend/.env`
 
 Never commit `.env` files. They are excluded by `.gitignore`.
@@ -170,19 +194,20 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health router, later feature routers
-│   │   ├── core/           # config, logging
+│   │   ├── api/            # health, meta, auth and users routers
+│   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response schemas
-│   │   └── tests/          # pytest smoke tests
+│   │   ├── schemas/        # Pydantic response/request schemas
+│   │   └── tests/          # pytest API and authentication tests
 │   ├── migrations/         # Alembic environment + revisions
+│   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/api.ts # Axios API client
+│   │   ├── services/       # Axios client, auth calls, token storage
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -257,7 +282,42 @@ SchoolMove_Intelligence/
 - No PWA manifest/service worker yet (planned with the mobile applications).
 
 **Next phase**
-- Phase 3: JWT authentication, password hashing and real role-based access control.
+- Phase 3 — completed; see report below.
+
+---
+
+## Phase 3 report
+
+**Files created**
+- Backend: `app/core/{security,dependencies}.py`, `app/schemas/auth.py`, `app/api/{auth,users}.py`, `app/tests/{test_auth,test_users}.py`, `scripts/seed_demo_users.py`.
+- Frontend: `src/types/auth.ts`, `src/services/{auth,token}.ts`, `src/features/auth/AuthContext.tsx`.
+
+**Files modified**
+- Backend: `requirements.txt`, `app/core/{config,version}.py`, `app/api/{router,meta}.py`, `app/main.py`, `app/tests/{conftest,test_meta}.py`, `.env.example`.
+- Frontend: `src/{App,main}.tsx`, `src/pages/LoginPage.tsx`, `src/features/auth/RoleGuard.tsx`, `src/layouts/{AdminLayout,MobileLayout}.tsx`, `src/services/api.ts`, `src/components/DemoBanner.tsx`, `src/pages/FoundationPage.tsx`, three test files and `vite.config.ts`.
+- Removed the Phase 2 `AuthPreviewContext.tsx` (no longer used).
+
+**Functionality implemented**
+- bcrypt password hashing with a 72-byte guard and a dummy hash round for unknown usernames.
+- HS256 JWT access tokens signed with `SECRET_KEY`, carrying user id, role, issuer, issue and expiry claims; configurable lifetime.
+- `POST /api/auth/login` (JSON), `POST /api/auth/token` (OAuth2 form for Swagger) and `GET /api/auth/me`.
+- Reusable dependencies for authenticated users and role restrictions; administrator-only `GET/POST /api/users`.
+- Frontend token storage in `sessionStorage`, an Axios bearer-token interceptor, session restore via `/api/auth/me`, real sign-out, and route guards that enforce the backend role (`guardian` → `/parent`).
+- Isolated in-memory SQLite test database so authentication tests never touch the development database.
+
+**Tests performed**
+- `pytest`: 17 passed; `alembic check`: no schema drift.
+- Vitest: 11 passed across 3 files; `npm run build`: TypeScript + Vite production build succeeded.
+- Demo users seeded locally; login, `/me` and role-restricted endpoints verified through the test client.
+
+**Remaining issues / honest limitations**
+- No refresh tokens or server-side revocation: signing out clears only browser storage, and a stolen token stays valid until expiry.
+- No password reset, account lockout, rate limiting or email verification yet.
+- Role enforcement exists at the API and route level, but business data endpoints are still to be built in later phases.
+- Demo credentials are intentionally hard-coded in the seeding script and login page; they must never be used in a real deployment.
+
+**Next phase**
+- Phase 4: student and guardian management — the first real data modules behind the new authorization layer.
 
 ---
 

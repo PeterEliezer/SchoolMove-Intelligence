@@ -12,7 +12,7 @@ router = APIRouter(tags=["meta"])
 MODULES: list[ModuleInfo] = [
     ModuleInfo(key="foundation", name="System foundation", phase=1, status="available"),
     ModuleInfo(key="ui", name="UI foundation", phase=2, status="available"),
-    ModuleInfo(key="auth", name="Authentication", phase=3),
+    ModuleInfo(key="auth", name="Authentication", phase=3, status="available"),
     ModuleInfo(key="students", name="Student management", phase=4),
     ModuleInfo(key="guardians", name="Guardian management", phase=4),
     ModuleInfo(key="fleet", name="Fleet management", phase=5),

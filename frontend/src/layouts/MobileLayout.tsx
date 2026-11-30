@@ -3,7 +3,7 @@ import { LogOut } from 'lucide-react'
 import { AppLogo } from '../components/AppLogo'
 import { Badge, buttonClasses } from '../components/ui'
 import { useToast } from '../components/ui'
-import { useAuthPreview } from '../features/auth/AuthPreviewContext'
+import { useAuth } from '../features/auth/AuthContext'
 import type { MobileTab } from '../config/navigation'
 
 interface MobileLayoutProps {
@@ -12,13 +12,13 @@ interface MobileLayoutProps {
 }
 
 export function MobileLayout({ role, tabs }: MobileLayoutProps) {
-  const { signOutPreview } = useAuthPreview()
+  const { signOut } = useAuth()
   const { notify } = useToast()
   const navigate = useNavigate()
 
   const handleSignOut = () => {
-    signOutPreview()
-    notify('Preview session ended.', 'success')
+    signOut()
+    notify('Signed out.', 'success')
     navigate('/login')
   }
 
@@ -32,7 +32,7 @@ export function MobileLayout({ role, tabs }: MobileLayoutProps) {
             <button
               type="button"
               onClick={handleSignOut}
-              aria-label="End preview"
+              aria-label="Sign out"
               className={`${buttonClasses('ghost', 'sm')} px-2`}
             >
               <LogOut size={16} aria-hidden="true" />

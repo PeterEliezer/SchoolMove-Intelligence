@@ -1,10 +1,24 @@
 import type { ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
-import { useAuthPreview, type PreviewRole } from './AuthPreviewContext'
+import { Spinner } from '../../components/ui'
+import type { AppRole } from '../../types/auth'
+import { useAuth } from './AuthContext'
 
-/** Structural preview of role protection; real authorization arrives in Phase 3. */
-export function RoleGuard({ role, children }: { role: PreviewRole; children: ReactNode }) {
-  const { role: currentRole } = useAuthPreview()
-  if (currentRole !== role) return <Navigate to="/login" replace />
+/** Blocks role workspaces until a valid token is resolved and the role matches. */
+export function RoleGuard({ role, children }: { role: AppRole; children: ReactNode }) {
+  const { status, role: currentRole } = useAuth()
+
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center gap-2 text-sm text-slate-500">
+        <Spinner /> Checking your session…
+      </div>
+    )
+  }
+
+  if (status !== 'authenticated' || currentRole !== role) {
+    return <Navigate to="/login" replace />
+  }
+
   return <>{children}</>
 }

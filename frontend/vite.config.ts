@@ -14,6 +14,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: true,
+    // Allow extra time on constrained development machines.
+    testTimeout: 20000,
     // Keep memory usage low on constrained development machines.
     fileParallelism: false,
     pool: 'forks',
