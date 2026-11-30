@@ -3,11 +3,14 @@ import { adminNavItems, driverTabs, parentTabs } from './config/navigation'
 import { RoleGuard } from './features/auth/RoleGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { MobileLayout } from './layouts/MobileLayout'
+import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
+import AdminStudentsPage from './pages/admin/AdminStudentsPage'
 import DriverHomePage from './pages/driver/DriverHomePage'
 import FoundationPage from './pages/FoundationPage'
 import LoginPage from './pages/LoginPage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
+import ParentChildrenPage from './pages/parent/ParentChildrenPage'
 import ParentHomePage from './pages/parent/ParentHomePage'
 
 export default function App() {
@@ -25,8 +28,15 @@ export default function App() {
         }
       >
         <Route index element={<AdminOverviewPage />} />
+        <Route path="students" element={<AdminStudentsPage />} />
+        <Route path="guardians" element={<AdminGuardiansPage />} />
         {adminNavItems
-          .filter((item) => item.to !== '/admin')
+          .filter(
+            (item) =>
+              item.to !== '/admin' &&
+              item.to !== '/admin/students' &&
+              item.to !== '/admin/guardians',
+          )
           .map((item) => (
             <Route
               key={item.to}
@@ -77,8 +87,9 @@ export default function App() {
         }
       >
         <Route index element={<ParentHomePage />} />
+        <Route path="children" element={<ParentChildrenPage />} />
         {parentTabs
-          .filter((tab) => tab.to !== '/parent')
+          .filter((tab) => tab.to !== '/parent' && tab.to !== '/parent/children')
           .map((tab) => (
             <Route
               key={tab.to}

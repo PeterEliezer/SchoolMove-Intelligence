@@ -78,6 +78,20 @@ def create_user(db_session):
 
 
 @pytest.fixture()
+def bearer_token(client):
+    """Sign in an already-created user and return bearer headers."""
+
+    def _headers(user: User, password: str) -> dict[str, str]:
+        response = client.post(
+            "/api/auth/login", json={"username": user.username, "password": password}
+        )
+        assert response.status_code == 200, response.text
+        return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+    return _headers
+
+
+@pytest.fixture()
 def auth_headers(client, create_user):
     """Return a helper that signs in as the given role and yields bearer headers."""
 

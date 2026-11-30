@@ -1,18 +1,40 @@
+import { useEffect, useState } from 'react'
 import { Activity, MapPinned, ShieldCheck } from 'lucide-react'
 import { Badge, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
 import { useMeta } from '../../hooks/useMeta'
+import { listGuardians, listStudents } from '../../services/people'
 
-const stats = [
-  { label: 'Registered students', availableIn: 4 },
+type CountKey = 'students' | 'guardians'
+
+const stats: { label: string; availableIn: number; key?: CountKey }[] = [
+  { label: 'Registered students', availableIn: 4, key: 'students' },
+  { label: 'Registered guardians', availableIn: 4, key: 'guardians' },
   { label: 'Buses in fleet', availableIn: 5 },
   { label: 'Active drivers', availableIn: 5 },
   { label: 'Active trips', availableIn: 7 },
-  { label: 'Students on buses', availableIn: 9 },
   { label: 'Trips completed today', availableIn: 7 },
 ]
 
 export default function AdminOverviewPage() {
   const meta = useMeta()
+  const [counts, setCounts] = useState<Partial<Record<CountKey, number>>>({})
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      listStudents({ limit: 1 }).catch(() => null),
+      listGuardians({ limit: 1 }).catch(() => null),
+    ]).then(([students, guardians]) => {
+      if (!active) return
+      setCounts({
+        ...(students ? { students: students.total } : {}),
+        ...(guardians ? { guardians: guardians.total } : {}),
+      })
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <>
@@ -31,15 +53,22 @@ export default function AdminOverviewPage() {
       />
 
       <section aria-label="Key figures" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {stats.map((stat) => (
-          <Card key={stat.label} className="p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              {stat.label}
-            </p>
-            <p className="mt-2 text-2xl font-bold text-slate-400">—</p>
-            <p className="mt-1 text-xs text-slate-500">Connected in Phase {stat.availableIn}</p>
-          </Card>
-        ))}
+        {stats.map((stat) => {
+          const value = stat.key ? counts[stat.key] : undefined
+          return (
+            <Card key={stat.label} className="p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {stat.label}
+              </p>
+              <p className={`mt-2 text-2xl font-bold ${value === undefined ? 'text-slate-400' : 'text-navy'}`}>
+                {value ?? '—'}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {value === undefined ? `Connected in Phase ${stat.availableIn}` : 'Live from API'}
+              </p>
+            </Card>
+          )
+        })}
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">

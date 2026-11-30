@@ -11,6 +11,10 @@ import type { MetaResponse } from '../types/meta'
 
 vi.mock('../services/auth', () => ({ signIn: vi.fn(), fetchCurrentUser: vi.fn() }))
 vi.mock('../services/meta', () => ({ getMeta: vi.fn() }))
+vi.mock('../services/people', () => ({
+  listStudents: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  listGuardians: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+}))
 vi.mock('../pages/LoginPage', () => ({
   default: () => <h2>Sign in</h2>,
 }))
@@ -18,11 +22,13 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 3,
-  phase_name: 'Authentication and access control',
+  phase: 4,
+  phase_name: 'Student and guardian management',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
-    { key: 'students', name: 'Student management', phase: 4, status: 'planned' },
+    { key: 'students', name: 'Student management', phase: 4, status: 'available' },
+    { key: 'guardians', name: 'Guardian management', phase: 4, status: 'available' },
+    { key: 'fingerprint', name: 'Fingerprint enrolment', phase: 6, status: 'planned' },
     { key: 'gps', name: 'GPS and live map', phase: 10, status: 'planned' },
   ],
 }
@@ -60,14 +66,22 @@ describe('Role layouts and guard', () => {
 
   it('shows the administrator sidebar and backend-driven placeholder phase', async () => {
     mockSession('admin')
-    renderApp('/admin/students')
+    renderApp('/admin/fingerprint')
 
     expect(
       await screen.findByRole('navigation', { name: 'Administrator navigation' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Live fleet map' })).toBeInTheDocument()
     expect(await screen.findByText('This module is not implemented yet')).toBeInTheDocument()
-    expect(await screen.findByText(/scheduled for Phase 4/)).toBeInTheDocument()
+    expect(await screen.findByText(/scheduled for Phase 6/)).toBeInTheDocument()
+  })
+
+  it('opens the real students screen instead of a placeholder', async () => {
+    mockSession('admin')
+    renderApp('/admin/students')
+
+    expect((await screen.findAllByRole('heading', { name: 'Students' })).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Register student/ })).toBeInTheDocument()
   })
 
   it('shows driver bottom navigation', async () => {
@@ -85,7 +99,7 @@ describe('Role layouts and guard', () => {
 
     const nav = await screen.findByRole('navigation', { name: 'Parent navigation' })
     expect(within(nav).getByRole('link', { name: 'Bus map' })).toBeInTheDocument()
-    expect(screen.getByText('No linked children yet')).toBeInTheDocument()
+    expect(await screen.findByText('No linked children yet')).toBeInTheDocument()
   })
 
   it('redirects to login when no token is stored', async () => {

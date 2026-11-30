@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react'
+import { Users } from 'lucide-react'
+import { Badge, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
+import { describePeopleError, listStudents } from '../../services/people'
+import type { Student } from '../../types/people'
+
+/** Guardian-facing child list. The API only returns children linked to this account. */
+export default function ParentChildrenPage() {
+  const [children, setChildren] = useState<Student[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    listStudents({ limit: 100 })
+      .then((data) => {
+        if (active) setChildren(data.items)
+      })
+      .catch((caught) => {
+        if (active) setError(describePeopleError(caught))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <>
+      <PageHeader
+        title="My children"
+        subtitle="Only children linked to your guardian account are shown"
+      />
+
+      {error && (
+        <Card className="p-4">
+          <p role="alert" className="text-xs font-medium text-brand-red">{error}</p>
+        </Card>
+      )}
+
+      {loading ? (
+        <Card>
+          <EmptyState icon={<Spinner />} title="Loading children" description="Contacting the API…" />
+        </Card>
+      ) : children.length === 0 && !error ? (
+        <Card>
+          <EmptyState
+            icon={<Users size={20} aria-hidden="true" />}
+            title="No linked children yet"
+            description="An administrator must register your child and link your guardian profile. Ask the school office to check the guardian link on the student record."
+          />
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {children.map((child) => (
+            <Card key={child.id} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold">
+                    {child.first_name} {child.last_name}
+                  </h2>
+                  <p className="mt-1 font-mono text-xs text-slate-500">{child.student_code}</p>
+                </div>
+                <Badge tone={child.status === 'active' ? 'green' : 'amber'}>{child.status}</Badge>
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-slate-500">Class</dt>
+                  <dd className="font-medium">{child.class_name ?? 'Not assigned'}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Date of birth</dt>
+                  <dd className="font-medium">{child.date_of_birth ?? 'Not recorded'}</dd>
+                </div>
+              </dl>
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Guardians on record
+                </p>
+                {child.guardians.length === 0 ? (
+                  <p className="mt-1 text-xs text-slate-500">No guardian links recorded.</p>
+                ) : (
+                  <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                    {child.guardians.map((guardian) => (
+                      <li key={guardian.id}>
+                        {guardian.name}
+                        {guardian.is_primary ? ' · primary' : ''}
+                        {guardian.relationship_label ? ` · ${guardian.relationship_label}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <p className="text-xs text-slate-500">
+        Live transport status, bus location and trip alerts arrive with event processing and GPS in
+        later phases.
+      </p>
+    </>
+  )
+}

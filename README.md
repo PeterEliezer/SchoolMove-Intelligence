@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 3 — Authentication and access control.**
-> The frontend verifies frontend ↔ backend ↔ SQLite communication, provides role layouts and now enforces **real JWT login** with bcrypt password hashing and role-based access control. Business modules (students, trips, GPS, notifications, reports) and hardware remain **not implemented yet**. See [Phase 3 report](#phase-3-report).
+> **Current status: Phase 4 — Student and guardian management.**
+> The system has real JWT login with bcrypt hashing and role-based access control, plus the first live data modules: student and guardian records with role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 4 report](#phase-4-report).
 
 ---
 
@@ -118,6 +118,8 @@ npm run dev
 | http://127.0.0.1:8000/api/meta | Current phase and module availability |
 | `POST http://127.0.0.1:8000/api/auth/login` | JSON username/password → JWT + user |
 | `GET http://127.0.0.1:8000/api/auth/me` | Current user (requires `Authorization: Bearer …`) |
+| `GET/POST http://127.0.0.1:8000/api/students` | Role-scoped student list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/guardians` | Guardian list / admin create |
 | http://127.0.0.1:8000/docs | FastAPI Swagger documentation |
 | http://127.0.0.1:8000/openapi.json | OpenAPI schema |
 
@@ -130,6 +132,26 @@ Open http://127.0.0.1:5173 and choose **Sign in to workspace**. Enter one of the
 Passwords are never stored in plain text, and user responses never include password hashes. Business endpoints use FastAPI dependencies to require an authenticated user and, where appropriate, the `admin` role. Signing out removes the token from browser storage; there is no server-side token revocation yet.
 
 Placeholder modules still show the phase reported by `GET /api/meta`, so availability text comes from the backend rather than being hardcoded in the frontend.
+
+## Student and guardian data (Phase 4)
+
+Sign in as `admin` to open **Students** and **Guardians**. You can register, edit, search, filter and delete records, and link guardians to students (including a primary-guardian marker). The parent workspace shows only children linked to that account — the API enforces this, not just the UI. Drivers have no access to these business records yet.
+
+Example API calls (bearer token required):
+
+```powershell
+# Create a student
+curl -X POST http://127.0.0.1:8000/api/students -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"student_code":"STU-001","first_name":"Aline","last_name":"Uwimana","class_name":"P4"}'
+
+# Link a guardian to that student
+curl -X POST http://127.0.0.1:8000/api/students/1/guardians -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"guardian_id":1,"relationship_label":"mother","is_primary":true}'
+
+# Guardian session: own profile and linked children only
+curl http://127.0.0.1:8000/api/guardians/me -H "Authorization: Bearer $PARENT_TOKEN"
+curl http://127.0.0.1:8000/api/students -H "Authorization: Bearer $PARENT_TOKEN"
+```
+
+Student codes are normalised to upper case and must be unique. Future-dated births are rejected. Deleting a record referenced by trips or events returns HTTP 409 with an explanatory message. To make a seeded `parent` user see a child, create a guardian with `user_id` set to that user's id and link it to the student.
 
 ---
 
@@ -194,12 +216,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth and users routers
+│   │   ├── api/            # health, meta, auth, users, students and guardians routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
 │   │   ├── schemas/        # Pydantic response/request schemas
-│   │   └── tests/          # pytest API and authentication tests
+│   │   ├── services/       # response-flattening helpers
+│   │   └── tests/          # pytest API, authentication and people tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -207,7 +230,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth calls, token storage
+│   │   ├── services/       # Axios client, auth, token storage and people API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -317,7 +340,43 @@ SchoolMove_Intelligence/
 - Demo credentials are intentionally hard-coded in the seeding script and login page; they must never be used in a real deployment.
 
 **Next phase**
-- Phase 4: student and guardian management — the first real data modules behind the new authorization layer.
+- Phase 4 — completed; see report below.
+
+---
+
+## Phase 4 report
+
+**Files created**
+- Backend: `app/schemas/people.py`, `app/api/people_access.py`, `app/api/students.py`, `app/api/guardians.py`, `app/services/people.py`, `app/tests/test_students.py`, `app/tests/test_guardians.py`.
+- Frontend: `src/types/people.ts`, `src/services/people.ts`, `src/pages/admin/{AdminStudentsPage,AdminGuardiansPage}.tsx`, `src/pages/parent/ParentChildrenPage.tsx`, `src/pages/PeoplePages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/{conftest,test_meta}.py`.
+- Frontend: `src/App.tsx`, `src/pages/admin/AdminOverviewPage.tsx`, `src/pages/parent/ParentHomePage.tsx`, `src/layouts/RoleLayouts.test.tsx`, `src/test/setup.ts`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `GET/POST/PATCH/DELETE /api/students` with code normalisation, uniqueness checks, pagination and `q`/`status` filters.
+- Guardian linking endpoints (`GET/POST/DELETE /api/students/{id}/guardians`) with primary-flag handling.
+- `GET/POST/PATCH/DELETE /api/guardians`, plus `GET /api/guardians/me` for the signed-in guardian.
+- Read scoping in `app/api/people_access.py`: admins see all students, guardians see only linked children, drivers are denied. Writes require the admin role.
+- Admin React screens with search, filters, create/edit forms, two-step deletes and expandable guardian/student lists; parent children screen backed by the scoped API.
+- Admin overview student/guardian counts and parent home child list now come from real API responses.
+- Explicit test-container cleanup to prevent jsdom DOM leaking between Vitest tests.
+
+**Tests performed**
+- `pytest`: 28 passed; `alembic check`: no schema drift.
+- Vitest: 20 passed across 4 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover scoping, validation, duplicate codes, pagination, guardian links and role denials.
+
+**Remaining issues / honest limitations**
+- Guardian self-service is read-only; profile and link changes still require an administrator.
+- No bulk import, photo upload, fingerprint enrolment or route/bus assignment UI yet (later phases).
+- Deletion is blocked when trips or events reference a student; there is no archive/restore workflow yet.
+- The seeded `parent` user has no guardian profile until an administrator creates a guardian with its `user_id`.
+
+**Next phase**
+- Phase 5: bus, driver and route management behind the same authorization layer.
 
 ---
 

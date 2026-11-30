@@ -1,4 +1,4 @@
-# Architecture (Phases 1–3)
+# Architecture (Phases 1–4)
 
 ## One system, one database
 
@@ -45,6 +45,22 @@ SQLAlchemy User lookup in the same SQLite database
 - `app/core/dependencies.py` centralizes 401/403 handling. Feature routers opt into roles with `require_roles(...)`.
 - The frontend maps backend `guardian` to the `/parent` workspace and restores sessions through `GET /api/auth/me`.
 - There is no token revocation or refresh token in this phase; sign-out clears browser storage.
+
+## Phase 4 people data access
+
+```
+Admin people screens  ─┐
+                       ├─> /api/students, /api/guardians ─> FastAPI dependencies ─> SQLite
+Parent child screen   ─┘                                   │
+Driver workspace      ──> no people endpoints (403) <───────┘
+```
+
+- `app/api/people_access.py` centralizes role scoping: admins read all people, guardians read only students linked through `Guardian.user_id` and `StudentGuardian`, and drivers are denied with HTTP 403.
+- Writes use `require_roles(UserRole.ADMIN)` directly in `students.py` and `guardians.py`; unauthenticated requests are rejected before role checks.
+- `app/services/people.py` flattens SQLAlchemy relationship objects into Pydantic response models, so the UI receives guardian summaries on students and student summaries on guardians.
+- List endpoints return `{ items, total, limit, offset }`; `q`, `status`, `limit` and `offset` are validated at the router boundary.
+- Unique student codes and foreign-key `RESTRICT` relationships are translated into HTTP 409 responses instead of leaking database errors.
+- Frontend Axios calls live in `src/services/people.ts` and reuse the Phase 3 bearer-token interceptor; route guards continue to enforce the backend role before rendering people screens.
 
 ## Data integrity decisions
 

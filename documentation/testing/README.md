@@ -1,10 +1,13 @@
-# Testing (Phases 1–3)
+# Testing (Phases 1–4)
+
+Latest verified totals: **28 backend tests passed**, **20 frontend tests passed across 4 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
 ```powershell
 cd C:\Users\LENOVO\SchoolMove_Intelligence\backend
 .\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\alembic.exe check
 
 cd ..\frontend
 npm test
@@ -16,15 +19,21 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports the current phase and module availability/status.
+- `GET /api/meta` reports phase 4 and module availability/status.
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
 - `GET /api/auth/me` requires a valid token; malformed, expired, wrong-type and deleted-user tokens are rejected.
 - `/api/users` is administrator-only (401 without a token, 403 for driver/guardian); admins can list and create users, duplicates return 409, and created users can sign in.
+- Student CRUD: creation normalizes codes, rejects duplicates and future birth dates, supports `q`/`status`/pagination, and updates/deletes existing records.
+- Guardian CRUD: creation, search, update and delete behave consistently, including linked student summaries in responses.
+- Guardian linking: primary-flag replacement, duplicate-link 409, listing and unlinking are covered.
+- Access scoping: admins see all students, guardians see only children linked to their `user_id`, drivers get 403, and anonymous callers get 401.
+- `GET /api/guardians/me` returns the caller's guardian profile or 404 when no profile is linked.
+- Deleting a record referenced by fingerprints, trips or events returns 409 and preserves referential integrity.
 - `alembic check` reports no schema drift.
 
-Authentication tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified.
+Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
 
 ## Frontend coverage
 
@@ -32,8 +41,15 @@ Authentication tests override `get_db` with an isolated in-memory SQLite databas
 - Login screen submits credentials, opens the workspace for the returned role (`guardian` → `/parent`), shows a clear 401 message, and displays the backend phase.
 - Role layouts render the administrator sidebar and driver/parent bottom navigation.
 - Backend-driven placeholder phase text is rendered from a mocked `/api/meta` response.
-- Route guard redirects to sign-in when no token is stored or when the token role does not match the workspace.
+- Route guard redirects to sign-in when no token is stored or when the token role does not match the workspace, and admin navigation reaches the real students screen instead of a placeholder.
+- Admin students screen creates students, confirms deletion in two steps, and links a guardian from an expanded row.
+- Admin guardians screen creates guardians and displays their linked students.
+- Parent children screen renders only the mocked scoped API result and shows an empty state when no children are linked.
+- Admin overview and parent home use real API counts/lists rather than hardcoded values.
+- Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
+
+Frontend tests mock the Axios layer; they verify UI behaviour and API contract usage, not a live backend round trip.
 
 ## Not yet tested (later phases)
 
-Student and guardian management, trip lifecycle, boarding/exiting deduplication, passenger reconciliation, incident reporting, device simulation and hardware integration. Parent data isolation will need specific tests once child/guardian endpoints exist.
+Trip lifecycle, boarding/exiting deduplication, passenger reconciliation, incident reporting, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
