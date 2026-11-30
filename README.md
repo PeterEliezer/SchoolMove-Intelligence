@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 5 — Fleet, driver and route management.**
-> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, and now bus, driver, route and stop management with the same role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 5 report](#phase-5-report).
+> **Current status: Phase 6 — Student transport assignment management.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, and student transport assignments linking children to routes, buses and stops with the same role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 6 report](#phase-6-report).
 
 ---
 
@@ -120,6 +120,7 @@ npm run dev
 | `GET http://127.0.0.1:8000/api/auth/me` | Current user (requires `Authorization: Bearer …`) |
 | `GET/POST http://127.0.0.1:8000/api/students` | Role-scoped student list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/guardians` | Guardian list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/transport-assignments` | Role-scoped assignment list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/buses` | Role-scoped bus list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/drivers` | Role-scoped driver list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/routes` | Role-scoped route list / admin create |
@@ -171,6 +172,20 @@ curl -X POST http://127.0.0.1:8000/api/routes/1/stops -H "Authorization: Bearer 
 ```
 
 A driver profile needs a user account with the `driver` role; each user can have only one driver profile. Registration numbers, device IDs, driver codes and route names must be unique (HTTP 409 on conflict). Bus capacity and stop coordinates are validated (HTTP 422). Deleting a bus, driver or route used by a trip, or a stop used by a student transport assignment, returns HTTP 409.
+
+## Student transport assignments (Phase 6)
+
+Sign in as `admin` to open **Assignments**. You can map a student to a route, optionally choose a bus and pickup/dropoff stops, set an effective date and mark the assignment active or inactive. The parent workspace now shows each linked child's route, bus and stop details. Drivers cannot read assignments; guardians see only rows for their own children.
+
+```powershell
+# Assign a student to a route and bus with two stops
+curl -X POST http://127.0.0.1:8000/api/transport-assignments -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"student_id":1,"route_id":1,"bus_id":1,"pickup_stop_id":1,"dropoff_stop_id":2,"effective_date":"2026-11-30"}'
+
+# Guardian session: assignments for linked children only
+curl http://127.0.0.1:8000/api/transport-assignments -H "Authorization: Bearer $PARENT_TOKEN"
+```
+
+Referenced students, routes, buses and stops must exist, both stops must belong to the chosen route (HTTP 422), and only one active assignment is allowed per student/route/date (HTTP 409). Changing the route requires stops from that route. Assignment changes immediately update route student counts and guardian-visible buses/routes.
 
 ---
 
@@ -235,13 +250,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth, users, students, guardians, buses, drivers, routes and stops routers
+│   │   ├── api/            # health, meta, auth, users, students, guardians, transport assignments, buses, drivers, routes and stops routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response/request schemas (people, fleet, auth)
-│   │   ├── services/       # response-flattening helpers (people, fleet)
-│   │   └── tests/          # pytest API, authentication, people and fleet tests
+│   │   ├── schemas/        # Pydantic response/request schemas (people, assignments, fleet, auth)
+│   │   ├── services/       # response-flattening helpers (people, assignments, fleet)
+│   │   └── tests/          # pytest API, authentication, people, assignment and fleet tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -249,7 +264,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth, token storage, people and fleet API calls
+│   │   ├── services/       # Axios client, auth, token storage, people, assignment and fleet API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -424,13 +439,46 @@ SchoolMove_Intelligence/
 - API tests cover CRUD, validation, uniqueness, role scoping, assignments, ordered stops and 409 delete protection.
 
 **Remaining issues / honest limitations**
-- No student transport assignment UI yet: guardian bus/route scoping is enforced by the API but will look empty until students are assigned in a later phase.
+- At the end of Phase 5, guardian bus/route scoping was API-only; the assignment UI and parent view arrived in Phase 6.
 - Buses are not yet connected to routes directly; trips (Phase 7) will join buses, drivers, routes and students.
 - No device IDs are registered with hardware; `hardware_connected` remains `false`.
 - Route and stop edits have no map picker yet — coordinates are entered numerically.
 
 **Next phase**
-- Phase 6: student transport assignment management (mapping students to routes, buses and stops).
+- Phase 6 — completed; see report below.
+
+---
+
+## Phase 6 report
+
+**Files created**
+- Backend: `app/schemas/assignments.py`, `app/api/assignment_access.py`, `app/api/assignments.py`, `app/services/assignments.py`, `app/tests/test_assignments.py`.
+- Frontend: `src/types/assignments.ts`, `src/services/assignments.ts`, `src/pages/admin/AdminAssignmentsPage.tsx`, `src/pages/AssignmentsPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/config/navigation.ts`, `src/App.tsx`, `src/pages/parent/ParentChildrenPage.tsx`, `src/layouts/RoleLayouts.test.tsx`, `src/pages/PeoplePages.test.tsx`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `GET/POST/PATCH/DELETE /api/transport-assignments` with nested student/route/bus/stop summaries, pagination, `q`/`status`/`student_id`/`route_id`/`bus_id` filters and administrator-only writes.
+- Reference validation for student, route, bus and both stops; stops must belong to the selected route; one active assignment per student/route/effective date.
+- Role scoping in `app/api/assignment_access.py`: admins see all, guardians see only linked children's assignments, drivers receive 403, and anonymous callers receive 401.
+- Admin Assignments screen with create/edit forms, route-dependent stop selects, search/filters and two-step deletes; parent child cards now show each child's route, bus and stop details.
+- Assignment changes immediately affect route `student_count` and Phase 5 guardian bus/route scoping; no database migration was required.
+
+**Tests performed**
+- `pytest`: 57 passed; `alembic check`: no schema drift.
+- Vitest: 33 passed across 6 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover nested responses, filters, reference/stop validation, duplicate protection, route switching, deletion, guardian scoping and driver denial.
+
+**Remaining issues / honest limitations**
+- Trips are not implemented yet, so assignments are not consumed by a live trip lifecycle.
+- Stop selection is numeric/text-based; there is no map picker.
+- Guardians can view assignment details but cannot request changes.
+
+**Next phase**
+- Phase 7: trip scheduling and lifecycle management.
 
 ---
 

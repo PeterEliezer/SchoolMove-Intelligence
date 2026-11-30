@@ -28,6 +28,11 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/guardians/{id}` | admin | Guardian details |
 | PATCH | `/api/guardians/{id}` | admin | Update a guardian |
 | DELETE | `/api/guardians/{id}` | admin | Delete an unreferenced guardian |
+| GET | `/api/transport-assignments` | admin or guardian | Paginated assignment list (`q`, `status`, `student_id`, `route_id`, `bus_id`, `limit`, `offset`), scoped by role |
+| POST | `/api/transport-assignments` | admin | Assign a student to a route, bus and stops |
+| GET | `/api/transport-assignments/{id}` | admin or guardian | Assignment details with nested student, route, bus and stops |
+| PATCH | `/api/transport-assignments/{id}` | admin | Update an assignment |
+| DELETE | `/api/transport-assignments/{id}` | admin | Remove an assignment |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -62,7 +67,7 @@ Example health response:
   "status": "ok",
   "app": "SchoolMove Intelligence API",
   "version": "0.1.0",
-  "phase": 5,
+  "phase": 6,
   "timestamp": "2026-11-30T12:00:00.000000Z",
   "database": {
     "status": "ok",
@@ -115,11 +120,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules; all people, fleet and route reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people data access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, and buses/routes used by those children; no driver records (403) |
+| `admin` | `/admin` | all administrator modules; all people, assignment, fleet and route reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people or assignment data access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, and buses/routes used by those children; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/bus/route lists. A driver receives HTTP 403 for people and driver-list endpoints that are admin-only. Requests without a token receive HTTP 401. All fleet writes require the `admin` role.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route lists. A driver receives HTTP 403 for people, assignment and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment and fleet writes require the `admin` role.
 
 ## Students and guardians (Phase 4)
 
@@ -195,9 +200,33 @@ Read scoping mirrors the people endpoints: admins see all buses/drivers/routes; 
 
 List responses use `{ items, total, limit, offset }` for buses, drivers and routes; nested driver/stop lists are plain arrays.
 
+## Student transport assignments (Phase 6)
+
+Assign a student to a route, optionally with a bus and pickup/dropoff stops:
+
+```http
+POST /api/transport-assignments
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+  "student_id": 1,
+  "route_id": 1,
+  "bus_id": 1,
+  "pickup_stop_id": 1,
+  "dropoff_stop_id": 2,
+  "effective_date": "2026-11-30",
+  "status": "active"
+}
+```
+
+Responses include nested `student`, `route`, `bus`, `pickup_stop` and `dropoff_stop` summaries (nullable for optional links). Referenced students, routes, buses and stops must exist (422), and both stops must belong to the selected route (422). Only one active assignment is allowed per student/route/effective date (409); inactive history rows are allowed. List responses use `{ items, total, limit, offset }` and support `q` across student/route/bus names plus `status`, `student_id`, `route_id` and `bus_id` filters.
+
+Admins see all assignments; guardians see only assignments for students linked through `StudentGuardian`; drivers receive 403. Updates revalidate all references, so changing a route requires stops from that route. Deleting an assignment is allowed and immediately removes it from route `student_count` and guardian bus/route scoping.
+
 ## Planned in later phases (not implemented)
 
-- `/api/trips` and student transport assignment management
+- `/api/trips` and trip lifecycle management
 - `/api/events/boarding`, `/api/events/exiting`, `/api/trips/{id}/passengers`
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - `/api/incidents`, `/api/notifications`, `/api/reports/*`

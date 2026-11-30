@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '../components/ui'
+import { listTransportAssignments } from '../services/assignments'
 import {
   createGuardian,
   createStudent,
@@ -23,6 +24,10 @@ import type { Guardian, Student } from '../types/people'
 import AdminGuardiansPage from './admin/AdminGuardiansPage'
 import AdminStudentsPage from './admin/AdminStudentsPage'
 import ParentChildrenPage from './parent/ParentChildrenPage'
+
+vi.mock('../services/assignments', () => ({
+  listTransportAssignments: vi.fn(),
+}))
 
 vi.mock('../services/people', () => ({
   createGuardian: vi.fn(),
@@ -83,6 +88,12 @@ function renderPage(page: ReactNode) {
 
 describe('Phase 4 people screens', () => {
   beforeEach(() => {
+    vi.mocked(listTransportAssignments).mockReset().mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    })
     vi.mocked(listStudents).mockReset().mockResolvedValue({
       items: [student],
       total: 1,

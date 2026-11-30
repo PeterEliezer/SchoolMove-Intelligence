@@ -18,6 +18,12 @@ MODULES: list[ModuleInfo] = [
     ModuleInfo(key="fleet", name="Fleet management", phase=5, status="available"),
     ModuleInfo(key="drivers", name="Driver management", phase=5, status="available"),
     ModuleInfo(key="routes", name="Routes and stops", phase=5, status="available"),
+    ModuleInfo(
+        key="assignments",
+        name="Student transport assignments",
+        phase=6,
+        status="available",
+    ),
     ModuleInfo(key="trips", name="Trip management", phase=7),
     ModuleInfo(key="fingerprint", name="Fingerprint enrollment", phase=8),
     ModuleInfo(key="boarding", name="Boarding and exiting", phase=9),

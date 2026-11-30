@@ -3,6 +3,7 @@ import { adminNavItems, driverTabs, parentTabs } from './config/navigation'
 import { RoleGuard } from './features/auth/RoleGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { MobileLayout } from './layouts/MobileLayout'
+import AdminAssignmentsPage from './pages/admin/AdminAssignmentsPage'
 import AdminDriversPage from './pages/admin/AdminDriversPage'
 import AdminFleetPage from './pages/admin/AdminFleetPage'
 import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="fleet" element={<AdminFleetPage />} />
         <Route path="drivers" element={<AdminDriversPage />} />
         <Route path="routes" element={<AdminRoutesPage />} />
+        <Route path="assignments" element={<AdminAssignmentsPage />} />
         {adminNavItems
           .filter(
             (item) =>
@@ -44,7 +46,8 @@ export default function App() {
               item.to !== '/admin/guardians' &&
               item.to !== '/admin/fleet' &&
               item.to !== '/admin/drivers' &&
-              item.to !== '/admin/routes',
+              item.to !== '/admin/routes' &&
+              item.to !== '/admin/assignments',
           )
           .map((item) => (
             <Route

@@ -1,4 +1,4 @@
-# Architecture (Phases 1–5)
+# Architecture (Phases 1–6)
 
 ## One system, one database
 
@@ -77,6 +77,22 @@ Parent workspace           ──> scoped bus/route reads <──┘
 - Unique registration numbers, device IDs, driver codes and route names are checked before commit; IntegrityErrors from `RESTRICT` foreign keys are translated to HTTP 409.
 - Stop coordinates and capacity are validated at the Pydantic boundary as well as by database CHECK constraints.
 - Frontend Axios calls live in `src/services/fleet.ts`; the admin fleet, driver and route screens reuse the existing bearer interceptor and toast/error patterns.
+
+## Phase 6 student transport assignments
+
+```
+Admin assignments screen ─┐
+                          ├─> /api/transport-assignments ─> SQLite
+Parent child screen      ─┘          │
+Driver workspace         ──> 403 <───┘
+```
+
+- `app/api/assignment_access.py` scopes reads to the guardian's linked children; admins see all assignments and drivers are denied with HTTP 403.
+- `app/api/assignments.py` validates that student, route, bus and stop references exist, that both stops belong to the selected route, and that only one active assignment exists per student/route/effective date.
+- `app/services/assignments.py` flattens the five related records into a single response with student/route/bus/stop summaries.
+- Route `student_count` and Phase 5 guardian bus/route scoping are derived from active rows in `student_transport_assignments`, so creating, updating or deleting an assignment takes effect immediately without a separate sync step.
+- The admin screen loads students, routes, buses and route stops through the existing people/fleet services; the parent screen reuses the guardian-scoped assignment endpoint and degrades gracefully if it fails.
+- No schema migration was needed: the model and table already existed in the Phase 1 schema.
 
 ## Data integrity decisions
 

@@ -15,6 +15,13 @@ vi.mock('../services/people', () => ({
   listStudents: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
   listGuardians: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
 }))
+vi.mock('../services/assignments', () => ({
+  createTransportAssignment: vi.fn(),
+  deleteTransportAssignment: vi.fn(),
+  describeAssignmentsError: vi.fn((error: unknown) => String(error)),
+  listTransportAssignments: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  updateTransportAssignment: vi.fn(),
+}))
 vi.mock('../services/fleet', () => ({
   createBus: vi.fn(),
   createDriver: vi.fn(),
@@ -46,8 +53,8 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 5,
-  phase_name: 'Fleet, driver and route management',
+  phase: 6,
+  phase_name: 'Student transport assignment management',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
     { key: 'students', name: 'Student management', phase: 4, status: 'available' },
@@ -56,6 +63,12 @@ const meta: MetaResponse = {
     { key: 'fleet', name: 'Fleet management', phase: 5, status: 'available' },
     { key: 'drivers', name: 'Driver management', phase: 5, status: 'available' },
     { key: 'routes', name: 'Route management', phase: 5, status: 'available' },
+    {
+      key: 'assignments',
+      name: 'Student transport assignment management',
+      phase: 6,
+      status: 'available',
+    },
     { key: 'gps', name: 'GPS and live map', phase: 10, status: 'planned' },
   ],
 }

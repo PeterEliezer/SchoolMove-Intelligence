@@ -1,6 +1,6 @@
-# Testing (Phases 1–5)
+# Testing (Phases 1–6)
 
-Latest verified totals: **50 backend tests passed**, **29 frontend tests passed across 5 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **57 backend tests passed**, **33 frontend tests passed across 6 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 5 and module availability/status (fleet, drivers and routes available).
+- `GET /api/meta` reports phase 6 and module availability/status (assignments, fleet, drivers and routes available).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -37,6 +37,10 @@ npm run build
 - Route CRUD: unique names, search/status/pagination, ordered stops, coordinate/sequence validation, active student count and 409 when trips reference a route.
 - Stop updates/deletes, including 409 when a stop is used by a student transport assignment.
 - Fleet scoping: admins see all, drivers see only assigned buses/active routes, guardians see only buses/routes used by their children, and driver records are 403 for guardians.
+- Transport assignments: nested student/route/bus/stop responses, `q`/`status`/`student_id`/`route_id`/`bus_id` filters, pagination and route `student_count` updates.
+- Assignment validation: missing references, stops from another route, active duplicates (409) and inactive history rows.
+- Assignment updates: nullable bus/stops, duplicate protection on reactivation, route switching with route-specific stops and 404 for unknown ids.
+- Assignment deletion and role scopes: admins manage all rows, guardians see only linked children, drivers get 403, and anonymous callers get 401.
 - `alembic check` reports no schema drift.
 
 Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
@@ -53,6 +57,8 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Parent children screen renders only the mocked scoped API result and shows an empty state when no children are linked.
 - Admin fleet, driver and route screens create records, show scoped lists, manage driver links and ordered stops, and confirm deletes in two steps.
 - Driver home shows assigned buses from the scoped API with loading/error/empty states.
+- Admin assignments screen lists and creates assignments, reloads stops when the route changes and confirms deletes in two steps.
+- Parent children cards show guardian-scoped route, bus and stop details without hiding the child list when assignment loading fails.
 - Admin overview and parent home use real API counts/lists rather than hardcoded values.
 - Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
 

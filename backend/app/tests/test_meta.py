@@ -9,7 +9,7 @@ def test_meta_reports_current_phase_and_modules(client):
 
     body = response.json()
     assert body["phase"] == CURRENT_PHASE
-    assert body["phase_name"] == "Fleet, driver and route management"
+    assert body["phase_name"] == "Student transport assignment management"
     modules = {module["key"]: module for module in body["modules"]}
     assert modules["ui"]["status"] == "available"
     assert modules["auth"]["status"] == "available"
@@ -18,4 +18,5 @@ def test_meta_reports_current_phase_and_modules(client):
     assert modules["fleet"]["status"] == "available"
     assert modules["drivers"]["status"] == "available"
     assert modules["routes"]["status"] == "available"
-    assert len(body["modules"]) >= 18
+    assert modules["assignments"]["status"] == "available"
+    assert len(body["modules"]) >= 19
