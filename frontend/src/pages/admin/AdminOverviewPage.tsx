@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react'
 import { Activity, MapPinned, ShieldCheck } from 'lucide-react'
 import { Badge, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
 import { useMeta } from '../../hooks/useMeta'
+import { listBuses, listDrivers, listRoutes } from '../../services/fleet'
 import { listGuardians, listStudents } from '../../services/people'
 
-type CountKey = 'students' | 'guardians'
+type CountKey = 'students' | 'guardians' | 'buses' | 'drivers' | 'routes'
 
 const stats: { label: string; availableIn: number; key?: CountKey }[] = [
   { label: 'Registered students', availableIn: 4, key: 'students' },
   { label: 'Registered guardians', availableIn: 4, key: 'guardians' },
-  { label: 'Buses in fleet', availableIn: 5 },
-  { label: 'Active drivers', availableIn: 5 },
+  { label: 'Buses in fleet', availableIn: 5, key: 'buses' },
+  { label: 'Active drivers', availableIn: 5, key: 'drivers' },
+  { label: 'Routes', availableIn: 5, key: 'routes' },
   { label: 'Active trips', availableIn: 7 },
-  { label: 'Trips completed today', availableIn: 7 },
 ]
 
 export default function AdminOverviewPage() {
@@ -24,11 +25,17 @@ export default function AdminOverviewPage() {
     Promise.all([
       listStudents({ limit: 1 }).catch(() => null),
       listGuardians({ limit: 1 }).catch(() => null),
-    ]).then(([students, guardians]) => {
+      listBuses({ limit: 1 }).catch(() => null),
+      listDrivers({ limit: 1, status: 'active' }).catch(() => null),
+      listRoutes({ limit: 1 }).catch(() => null),
+    ]).then(([students, guardians, buses, drivers, routes]) => {
       if (!active) return
       setCounts({
         ...(students ? { students: students.total } : {}),
         ...(guardians ? { guardians: guardians.total } : {}),
+        ...(buses ? { buses: buses.total } : {}),
+        ...(drivers ? { drivers: drivers.total } : {}),
+        ...(routes ? { routes: routes.total } : {}),
       })
     })
     return () => {

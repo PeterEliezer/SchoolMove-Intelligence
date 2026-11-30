@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 4 — Student and guardian management.**
-> The system has real JWT login with bcrypt hashing and role-based access control, plus the first live data modules: student and guardian records with role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 4 report](#phase-4-report).
+> **Current status: Phase 5 — Fleet, driver and route management.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, and now bus, driver, route and stop management with the same role-scoped reads and administrator-only writes. Trips, fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 5 report](#phase-5-report).
 
 ---
 
@@ -120,6 +120,9 @@ npm run dev
 | `GET http://127.0.0.1:8000/api/auth/me` | Current user (requires `Authorization: Bearer …`) |
 | `GET/POST http://127.0.0.1:8000/api/students` | Role-scoped student list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/guardians` | Guardian list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/buses` | Role-scoped bus list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/drivers` | Role-scoped driver list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/routes` | Role-scoped route list / admin create |
 | http://127.0.0.1:8000/docs | FastAPI Swagger documentation |
 | http://127.0.0.1:8000/openapi.json | OpenAPI schema |
 
@@ -152,6 +155,22 @@ curl http://127.0.0.1:8000/api/students -H "Authorization: Bearer $PARENT_TOKEN"
 ```
 
 Student codes are normalised to upper case and must be unique. Future-dated births are rejected. Deleting a record referenced by trips or events returns HTTP 409 with an explanatory message. To make a seeded `parent` user see a child, create a guardian with `user_id` set to that user's id and link it to the student.
+
+## Bus, driver and route data (Phase 5)
+
+Sign in as `admin` to open **Fleet**, **Drivers** and **Routes**. You can register buses, link driver accounts to buses with an effective date, manage driver profiles and build ordered route stops. The driver workspace shows only buses assigned to that account; the parent workspace will see only buses and routes used by their children once student transport assignments exist. Drivers cannot read people records or other drivers, and guardians cannot read driver records.
+
+```powershell
+# Register a bus and assign a driver
+curl -X POST http://127.0.0.1:8000/api/buses -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"registration_number":"bus-001","name":"Blue bus","capacity":40,"device_id":"esp32-001"}'
+curl -X POST http://127.0.0.1:8000/api/buses/1/drivers -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"driver_id":1,"effective_date":"2026-11-30"}'
+
+# Create a route and its first stop
+curl -X POST http://127.0.0.1:8000/api/routes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Musanze loop","description":"Town circuit"}'
+curl -X POST http://127.0.0.1:8000/api/routes/1/stops -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"School gate","latitude":-1.503,"longitude":29.65,"sequence_number":1}'
+```
+
+A driver profile needs a user account with the `driver` role; each user can have only one driver profile. Registration numbers, device IDs, driver codes and route names must be unique (HTTP 409 on conflict). Bus capacity and stop coordinates are validated (HTTP 422). Deleting a bus, driver or route used by a trip, or a stop used by a student transport assignment, returns HTTP 409.
 
 ---
 
@@ -216,13 +235,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth, users, students and guardians routers
+│   │   ├── api/            # health, meta, auth, users, students, guardians, buses, drivers, routes and stops routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response/request schemas
-│   │   ├── services/       # response-flattening helpers
-│   │   └── tests/          # pytest API, authentication and people tests
+│   │   ├── schemas/        # Pydantic response/request schemas (people, fleet, auth)
+│   │   ├── services/       # response-flattening helpers (people, fleet)
+│   │   └── tests/          # pytest API, authentication, people and fleet tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -230,7 +249,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth, token storage and people API calls
+│   │   ├── services/       # Axios client, auth, token storage, people and fleet API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -376,7 +395,42 @@ SchoolMove_Intelligence/
 - The seeded `parent` user has no guardian profile until an administrator creates a guardian with its `user_id`.
 
 **Next phase**
-- Phase 5: bus, driver and route management behind the same authorization layer.
+- Phase 5 — completed; see report below.
+
+---
+
+## Phase 5 report
+
+**Files created**
+- Backend: `app/schemas/fleet.py`, `app/api/fleet_access.py`, `app/api/buses.py`, `app/api/drivers.py`, `app/api/routes.py`, `app/services/fleet.py`, `app/tests/{test_buses,test_drivers,test_routes}.py`.
+- Frontend: `src/types/fleet.ts`, `src/services/fleet.ts`, `src/pages/admin/{AdminFleetPage,AdminDriversPage,AdminRoutesPage}.tsx`, `src/pages/FleetPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/App.tsx`, `src/pages/admin/AdminOverviewPage.tsx`, `src/pages/driver/DriverHomePage.tsx`, `src/layouts/RoleLayouts.test.tsx`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `GET/POST/PATCH/DELETE /api/buses` with normalised unique registration numbers/device IDs, capacity validation, pagination, `q`/`status` filters and 409 on referenced deletes.
+- Bus↔driver assignments (`GET/POST/DELETE /api/buses/{id}/drivers`) with effective dates and duplicate protection.
+- `GET/POST/PATCH/DELETE /api/drivers` plus `GET /api/drivers/me`; driver accounts must be driver-role users, one profile per user.
+- `GET/POST/PATCH/DELETE /api/routes`, ordered stop endpoints (`GET/POST /api/routes/{id}/stops`, `PATCH/DELETE /api/stops/{id}`), coordinate/sequence validation and active student counts.
+- Fleet scoping in `app/api/fleet_access.py`: admins see everything, drivers see their assigned buses and active routes, guardians see buses/routes used by their children, and driver records are admin/driver only. All writes require the admin role.
+- Admin fleet, driver and route screens with search, filters, create/edit forms, two-step deletes, driver links and stop management; driver home now lists assigned buses from the API.
+
+**Tests performed**
+- `pytest`: 50 passed; `alembic check`: no schema drift.
+- Vitest: 29 passed across 5 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover CRUD, validation, uniqueness, role scoping, assignments, ordered stops and 409 delete protection.
+
+**Remaining issues / honest limitations**
+- No student transport assignment UI yet: guardian bus/route scoping is enforced by the API but will look empty until students are assigned in a later phase.
+- Buses are not yet connected to routes directly; trips (Phase 7) will join buses, drivers, routes and students.
+- No device IDs are registered with hardware; `hardware_connected` remains `false`.
+- Route and stop edits have no map picker yet — coordinates are entered numerically.
+
+**Next phase**
+- Phase 6: student transport assignment management (mapping students to routes, buses and stops).
 
 ---
 

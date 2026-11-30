@@ -3,9 +3,12 @@
 from fastapi import APIRouter
 
 from app.api.auth import router as auth_router
+from app.api.buses import router as buses_router
+from app.api.drivers import router as drivers_router
 from app.api.guardians import router as guardians_router
 from app.api.health import router as health_router
 from app.api.meta import router as meta_router
+from app.api.routes import router as routes_router, stops_router
 from app.api.students import router as students_router
 from app.api.users import router as users_router
 
@@ -16,3 +19,7 @@ router.include_router(auth_router)
 router.include_router(users_router)
 router.include_router(students_router)
 router.include_router(guardians_router)
+router.include_router(buses_router)
+router.include_router(drivers_router)
+router.include_router(routes_router)
+router.include_router(stops_router)

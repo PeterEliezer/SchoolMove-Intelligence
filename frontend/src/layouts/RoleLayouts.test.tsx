@@ -15,6 +15,30 @@ vi.mock('../services/people', () => ({
   listStudents: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
   listGuardians: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
 }))
+vi.mock('../services/fleet', () => ({
+  createBus: vi.fn(),
+  createDriver: vi.fn(),
+  createRoute: vi.fn(),
+  createStop: vi.fn(),
+  deleteBus: vi.fn(),
+  deleteDriver: vi.fn(),
+  deleteRoute: vi.fn(),
+  deleteStop: vi.fn(),
+  describeFleetError: vi.fn((error: unknown) => String(error)),
+  getMyDriverProfile: vi.fn(),
+  linkDriver: vi.fn(),
+  listBuses: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  listBusDrivers: vi.fn(),
+  listDriverUsers: vi.fn().mockResolvedValue([]),
+  listDrivers: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  listRouteStops: vi.fn(),
+  listRoutes: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 }),
+  unlinkDriver: vi.fn(),
+  updateBus: vi.fn(),
+  updateDriver: vi.fn(),
+  updateRoute: vi.fn(),
+  updateStop: vi.fn(),
+}))
 vi.mock('../pages/LoginPage', () => ({
   default: () => <h2>Sign in</h2>,
 }))
@@ -22,13 +46,16 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 4,
-  phase_name: 'Student and guardian management',
+  phase: 5,
+  phase_name: 'Fleet, driver and route management',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
     { key: 'students', name: 'Student management', phase: 4, status: 'available' },
     { key: 'guardians', name: 'Guardian management', phase: 4, status: 'available' },
     { key: 'fingerprint', name: 'Fingerprint enrolment', phase: 6, status: 'planned' },
+    { key: 'fleet', name: 'Fleet management', phase: 5, status: 'available' },
+    { key: 'drivers', name: 'Driver management', phase: 5, status: 'available' },
+    { key: 'routes', name: 'Route management', phase: 5, status: 'available' },
     { key: 'gps', name: 'GPS and live map', phase: 10, status: 'planned' },
   ],
 }

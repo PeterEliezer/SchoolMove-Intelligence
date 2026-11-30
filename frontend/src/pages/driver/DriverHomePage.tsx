@@ -1,16 +1,40 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BusFront, ClipboardList, ShieldAlert, Users } from 'lucide-react'
 import { DemoBanner } from '../../components/DemoBanner'
-import { Badge, buttonClasses, Card, EmptyState, PageHeader } from '../../components/ui'
+import { Badge, buttonClasses, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
+import { describeFleetError, listBuses } from '../../services/fleet'
+import type { Bus } from '../../types/fleet'
 
 const assignments = [
-  { label: 'Assigned bus', value: '—', detail: 'Bus assignment arrives in Phase 5' },
-  { label: 'Assigned route', value: '—', detail: 'Routes arrive in Phase 6' },
+  { label: 'Assigned bus', value: '—', detail: 'Active buses assigned to you are listed below' },
+  { label: 'Assigned route', value: '—', detail: 'Trip routes arrive in Phase 7' },
   { label: 'Next departure', value: '—', detail: 'Schedules arrive in Phase 7' },
   { label: 'Students onboard', value: '—', detail: 'Passenger tracking arrives in Phase 9' },
 ]
 
 export default function DriverHomePage() {
+  const [buses, setBuses] = useState<Bus[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    listBuses({ status: 'active', limit: 100 })
+      .then((data) => {
+        if (active) setBuses(data.items)
+      })
+      .catch((caught) => {
+        if (active) setError(describeFleetError(caught))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <>
       <PageHeader title="Driver home" subtitle="Your transport duties at a glance" />
@@ -35,6 +59,46 @@ export default function DriverHomePage() {
             </div>
           ))}
         </dl>
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BusFront size={18} className="text-teal" aria-hidden="true" />
+            <h2 className="text-sm font-semibold">My assigned buses</h2>
+          </div>
+          <Badge tone="green">PHASE 5</Badge>
+        </div>
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
+            <Spinner /> Loading assigned buses…
+          </div>
+        ) : error ? (
+          <p role="alert" className="mt-4 text-xs font-medium text-brand-red">{error}</p>
+        ) : buses.length === 0 ? (
+          <EmptyState
+            icon={<BusFront size={20} aria-hidden="true" />}
+            title="No active buses assigned"
+            description="Ask the school office to link your driver profile to a bus."
+          />
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {buses.map((bus) => (
+              <li
+                key={bus.id}
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+              >
+                <span className="font-mono font-semibold">{bus.registration_number}</span>
+                <span className="text-slate-600">{bus.name ?? 'Unnamed bus'}</span>
+                <span className="text-slate-500">{bus.capacity} seats</span>
+                <span className="text-slate-500">
+                  {bus.device_id ? `Device ${bus.device_id}` : 'No device assigned'}
+                </span>
+                <Badge tone={bus.status === 'active' ? 'green' : 'amber'}>{bus.status}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <Card>

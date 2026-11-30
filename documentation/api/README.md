@@ -28,6 +28,29 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/guardians/{id}` | admin | Guardian details |
 | PATCH | `/api/guardians/{id}` | admin | Update a guardian |
 | DELETE | `/api/guardians/{id}` | admin | Delete an unreferenced guardian |
+| GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
+| POST | `/api/buses` | admin | Register a bus |
+| GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
+| PATCH | `/api/buses/{id}` | admin | Update a bus |
+| DELETE | `/api/buses/{id}` | admin | Delete an unreferenced bus |
+| GET | `/api/buses/{id}/drivers` | admin or driver | Drivers assigned to a bus |
+| POST | `/api/buses/{id}/drivers` | admin | Assign a driver (`driver_id`, `effective_date`, `status`) |
+| DELETE | `/api/buses/{id}/drivers/{driver_id}` | admin | Remove a driver assignment |
+| GET | `/api/drivers/me` | driver | Own driver profile with assigned buses (404 if none linked) |
+| GET | `/api/drivers` | admin or driver | Paginated driver list, scoped by role |
+| POST | `/api/drivers` | admin | Register a driver (requires a driver-role user account) |
+| GET | `/api/drivers/{id}` | admin or driver | Driver details (drivers see only themselves) |
+| PATCH | `/api/drivers/{id}` | admin | Update a driver |
+| DELETE | `/api/drivers/{id}` | admin | Delete an unreferenced driver |
+| GET | `/api/routes` | admin, driver or guardian | Paginated route list (`q`, `status`, `limit`, `offset`), scoped by role |
+| POST | `/api/routes` | admin | Create a route |
+| GET | `/api/routes/{id}` | admin, driver or guardian | Route details with ordered stops and active student count |
+| PATCH | `/api/routes/{id}` | admin | Update a route |
+| DELETE | `/api/routes/{id}` | admin | Delete a route with no trips |
+| GET | `/api/routes/{id}/stops` | admin, driver or guardian | Ordered stops on a route |
+| POST | `/api/routes/{id}/stops` | admin | Add a stop (`name`, `latitude`, `longitude`, `sequence_number`) |
+| PATCH | `/api/stops/{id}` | admin | Update a stop |
+| DELETE | `/api/stops/{id}` | admin | Delete an unused stop |
 | GET | `/health` | public | Convenience alias (hidden from OpenAPI) |
 | GET | `/docs` | public | Swagger UI |
 | GET | `/openapi.json` | public | OpenAPI schema |
@@ -39,7 +62,7 @@ Example health response:
   "status": "ok",
   "app": "SchoolMove Intelligence API",
   "version": "0.1.0",
-  "phase": 4,
+  "phase": 5,
   "timestamp": "2026-11-30T12:00:00.000000Z",
   "database": {
     "status": "ok",
@@ -92,11 +115,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules, `/api/users`, all student/guardian reads and writes |
-| `driver` | `/driver` | driver workspace; no student/guardian business data access yet (403) |
-| `guardian` | `/parent` | own profile via `/api/guardians/me` and only linked children via `/api/students` |
+| `admin` | `/admin` | all administrator modules; all people, fleet and route reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people data access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, and buses/routes used by those children; no driver records (403) |
 
-A guardian without a `guardians` row whose `user_id` matches the account sees an empty student list. A driver receives HTTP 403 with `detail: "This role cannot access student or guardian records"`. Requests without a token receive HTTP 401.
+A guardian without a matching `guardians` row sees empty student/bus/route lists. A driver receives HTTP 403 for people and driver-list endpoints that are admin-only. Requests without a token receive HTTP 401. All fleet writes require the `admin` role.
 
 ## Students and guardians (Phase 4)
 
@@ -132,9 +155,49 @@ List response shape (students and guardians are analogous):
 
 Each student response includes its guardian links; each guardian response includes linked student summaries. Deleting a record referenced by fingerprints, trips or events returns 409 rather than breaking referential integrity.
 
+## Fleet, drivers and routes (Phase 5)
+
+Register a bus and assign a driver:
+
+```http
+POST /api/buses
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{ "registration_number": "bus-001", "name": "Blue bus", "capacity": 40, "device_id": "esp32-001" }
+POST /api/buses/1/drivers
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{ "driver_id": 1, "effective_date": "2026-11-30", "status": "active" }
+```
+
+`registration_number` and `device_id` are trimmed/upper-cased and must be unique (409). `capacity` must be between 1 and 200 (422). A driver profile requires a user whose role is `driver` and who has no existing profile (422 or 409); `driver_code` is normalised and unique.
+
+Create a route with ordered stops:
+
+```http
+POST /api/routes
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{ "name": "Musanze loop", "description": "Town circuit" }
+POST /api/routes/1/stops
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{ "name": "School gate", "latitude": -1.503, "longitude": 29.65, "sequence_number": 1 }
+```
+
+Stop coordinates are range-checked (422) and `sequence_number` must be unique per route (409). Routes are returned with stops sorted by sequence and an `active student_count` derived from `student_transport_assignments`. Deleting a bus, driver or route referenced by a trip returns 409; deleting a stop used by a transport assignment returns 409.
+
+Read scoping mirrors the people endpoints: admins see all buses/drivers/routes; drivers see only buses assigned to them plus active routes; guardians see only buses and routes linked to their children through active transport assignments.
+
+List responses use `{ items, total, limit, offset }` for buses, drivers and routes; nested driver/stop lists are plain arrays.
+
 ## Planned in later phases (not implemented)
 
-- `/api/drivers`, `/api/buses`, `/api/routes`, `/api/stops`, `/api/trips`
+- `/api/trips` and student transport assignment management
 - `/api/events/boarding`, `/api/events/exiting`, `/api/trips/{id}/passengers`
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - `/api/incidents`, `/api/notifications`, `/api/reports/*`

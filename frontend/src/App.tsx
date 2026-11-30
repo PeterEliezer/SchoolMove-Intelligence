@@ -3,8 +3,11 @@ import { adminNavItems, driverTabs, parentTabs } from './config/navigation'
 import { RoleGuard } from './features/auth/RoleGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { MobileLayout } from './layouts/MobileLayout'
+import AdminDriversPage from './pages/admin/AdminDriversPage'
+import AdminFleetPage from './pages/admin/AdminFleetPage'
 import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
+import AdminRoutesPage from './pages/admin/AdminRoutesPage'
 import AdminStudentsPage from './pages/admin/AdminStudentsPage'
 import DriverHomePage from './pages/driver/DriverHomePage'
 import FoundationPage from './pages/FoundationPage'
@@ -30,12 +33,18 @@ export default function App() {
         <Route index element={<AdminOverviewPage />} />
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="guardians" element={<AdminGuardiansPage />} />
+        <Route path="fleet" element={<AdminFleetPage />} />
+        <Route path="drivers" element={<AdminDriversPage />} />
+        <Route path="routes" element={<AdminRoutesPage />} />
         {adminNavItems
           .filter(
             (item) =>
               item.to !== '/admin' &&
               item.to !== '/admin/students' &&
-              item.to !== '/admin/guardians',
+              item.to !== '/admin/guardians' &&
+              item.to !== '/admin/fleet' &&
+              item.to !== '/admin/drivers' &&
+              item.to !== '/admin/routes',
           )
           .map((item) => (
             <Route

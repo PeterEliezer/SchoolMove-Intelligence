@@ -1,4 +1,4 @@
-# Architecture (Phases 1–4)
+# Architecture (Phases 1–5)
 
 ## One system, one database
 
@@ -61,6 +61,22 @@ Driver workspace      ──> no people endpoints (403) <───────�
 - List endpoints return `{ items, total, limit, offset }`; `q`, `status`, `limit` and `offset` are validated at the router boundary.
 - Unique student codes and foreign-key `RESTRICT` relationships are translated into HTTP 409 responses instead of leaking database errors.
 - Frontend Axios calls live in `src/services/people.ts` and reuse the Phase 3 bearer-token interceptor; route guards continue to enforce the backend role before rendering people screens.
+
+## Phase 5 fleet data access
+
+```
+Admin fleet/routes screens ─┐
+                            ├─> /api/buses, /api/drivers, /api/routes, /api/stops ─> SQLite
+Driver home screen         ─┘              │
+Parent workspace           ──> scoped bus/route reads <──┘
+```
+
+- `app/api/fleet_access.py` centralizes role scoping: admins read all buses, drivers and routes; drivers are limited to buses with an active `BusDriverAssignment` and to active routes; guardians are limited to buses and routes reached through their children's active `StudentTransportAssignment` rows. Driver records are admin/driver only.
+- Writes are guarded by `require_roles(UserRole.ADMIN)` in `buses.py`, `drivers.py` and `routes.py`; the `PATCH`/`DELETE /api/stops/{id}` endpoints live in a dedicated router mounted at `/api/stops`.
+- `app/services/fleet.py` flattens bus↔driver and route↔stop relationships into response models and computes the active student count for each route.
+- Unique registration numbers, device IDs, driver codes and route names are checked before commit; IntegrityErrors from `RESTRICT` foreign keys are translated to HTTP 409.
+- Stop coordinates and capacity are validated at the Pydantic boundary as well as by database CHECK constraints.
+- Frontend Axios calls live in `src/services/fleet.ts`; the admin fleet, driver and route screens reuse the existing bearer interceptor and toast/error patterns.
 
 ## Data integrity decisions
 
