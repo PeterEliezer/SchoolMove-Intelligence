@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 8 — Fingerprint enrolment and sensor template metadata.**
-> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, scheduled trips with a guarded start → complete lifecycle, and fingerprint template enrolment metadata. Drivers manage only their own trips and guardians see only trips and enrolment metadata linked to their children. Boarding events, GPS, notifications, reports and hardware integration remain **not implemented yet**. See [Phase 8 report](#phase-8-report).
+> **Current status: Phase 9 — Boarding and exiting events with passenger manifest.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, scheduled trips with a guarded start → complete lifecycle, fingerprint template enrolment metadata, and boarding/exiting events reconciled against each trip's passenger manifest. Drivers manage only their own trips and record events on those trips; guardians see only trips and events linked to their children. GPS, notifications, reports and hardware integration remain **not implemented yet**. See [Phase 9 report](#phase-9-report).
 
 ---
 
@@ -122,6 +122,10 @@ npm run dev
 | `GET/POST http://127.0.0.1:8000/api/guardians` | Guardian list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/transport-assignments` | Role-scoped assignment list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/fingerprint-enrollments` | Role-scoped enrolment metadata / admin create |
+| `GET http://127.0.0.1:8000/api/boarding-events` | Role-scoped boarding/exiting event list |
+| `POST http://127.0.0.1:8000/api/events/boarding` | Record a boarding event (admin or assigned driver) |
+| `POST http://127.0.0.1:8000/api/events/exiting` | Record an exiting event (admin or assigned driver) |
+| `GET http://127.0.0.1:8000/api/trips/{id}/passengers` | Trip passenger manifest with boarded/exited reconciliation |
 | `GET/POST http://127.0.0.1:8000/api/buses` | Role-scoped bus list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/drivers` | Role-scoped driver list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/routes` | Role-scoped route list / admin create |
@@ -220,6 +224,23 @@ curl http://127.0.0.1:8000/api/fingerprint-enrollments -H "Authorization: Bearer
 
 A template ID is unique per device (HTTP 409 on duplicates, including a missing device ID), and `student_id` must reference an existing student (HTTP 422). Moving to `pending` clears both timestamps, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` sets `disabled_at` without losing the original enrolment time. Deleting a student with enrolment metadata returns HTTP 409 until the enrolments are removed.
 
+## Boarding and exiting events (Phase 9)
+
+Sign in as `admin` to open **Boarding** to record boarding/exiting events, search and filter them, and mark an event corrected or void. The driver **Passengers** tab loads the manifest for the driver's active trip and records Board/Exit actions per student. A trip's manifest combines the active route assignments with the latest non-void event for each student.
+
+```powershell
+# Record a manual boarding event (the trip supplies the bus)
+curl -X POST http://127.0.0.1:8000/api/events/boarding -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"student_id":1,"trip_id":1,"verification_method":"manual","latitude":-1.503,"longitude":29.65}'
+
+# Record a fingerprint-verified event; the device must already have an enrolled template
+curl -X POST http://127.0.0.1:8000/api/events/exiting -H "Authorization: Bearer $DRIVER_TOKEN" -H "Content-Type: application/json" -d '{"student_id":1,"trip_id":1,"verification_method":"fingerprint","device_id":"DEV-01"}'
+
+# Trip passenger manifest
+curl http://127.0.0.1:8000/api/trips/1/passengers -H "Authorization: Bearer $TOKEN"
+```
+
+Events can only be recorded on an `active` trip, the student must have an active assignment on the trip's route and bus (HTTP 422), and a student cannot board twice or exit before boarding on the same trip (HTTP 409). Fingerprint verification requires an `enrolled` template for the student and, when supplied, that device (HTTP 422); raw fingerprint images or template data are never accepted. Corrections keep the student, trip and event type immutable, and the `status` field moves between `recorded`, `corrected` and `void`. A voided boarding cannot leave an active exiting event behind. Admins see all events, drivers see only their own trips' events, and guardians see only events for their linked children (reads only; writes return HTTP 403).
+
 ---
 
 ## Tests
@@ -283,13 +304,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth, people, assignments, fleet, trips and fingerprint routers
+│   │   ├── api/            # health, meta, auth, people, assignments, fleet, trips, fingerprint and boarding routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response/request schemas (auth, people, assignments, fleet, trips, fingerprints)
-│   │   ├── services/       # response-flattening helpers (people, assignments, fleet, trips, fingerprints)
-│   │   └── tests/          # pytest API, authentication, people, assignment, fleet, trip and fingerprint tests
+│   │   ├── schemas/        # Pydantic response/request schemas (auth, people, assignments, fleet, trips, fingerprints, boarding)
+│   │   ├── services/       # response-flattening helpers (people, assignments, fleet, trips, fingerprints, boarding)
+│   │   └── tests/          # pytest API, authentication, people, assignment, fleet, trip, fingerprint and boarding tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -297,7 +318,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth, token storage, people, assignment, fleet, trip and fingerprint API calls
+│   │   ├── services/       # Axios client, auth, token storage, people, assignment, fleet, trip, fingerprint and boarding API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -582,7 +603,42 @@ SchoolMove_Intelligence/
 - No retention/audit workflow for revoking or re-enrolling a template beyond the `disabled` status.
 
 **Next phase**
-- Phase 9: boarding and exiting events with fingerprint or manual verification.
+- Phase 9 — completed; see report below.
+
+---
+
+## Phase 9 report
+
+**Files created**
+- Backend: `app/schemas/boarding.py`, `app/api/boarding_access.py`, `app/api/boarding.py`, `app/services/boarding.py`, `app/tests/test_boarding.py`.
+- Frontend: `src/types/boarding.ts`, `src/services/boarding.ts`, `src/pages/admin/AdminBoardingPage.tsx`, `src/pages/driver/DriverPassengersPage.tsx`, `src/pages/BoardingPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/config/navigation.ts`, `src/App.tsx`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `POST /api/events/boarding` and `POST /api/events/exiting`, plus `GET /api/boarding-events`, `GET /api/boarding-events/{id}` and `PATCH /api/boarding-events/{id}` for search, pagination, correction and voiding.
+- `GET /api/trips/{id}/passengers` returns the trip manifest: active route assignments filtered by bus/effective date, de-duplicated per student, with each student's boarding/exiting event and `pending`/`boarded`/`exited` state plus expected/boarded/exited counts.
+- Events require an `active` trip, derive `bus_id` from the trip, and validate that the student has an active assignment on that route and bus (HTTP 422). Duplicate boarding/exiting records are rejected with HTTP 409, and a student must board before exiting.
+- Fingerprint `verification_method` requires an `enrolled` template for the student and optional device (HTTP 422); manual verification remains the default. No fingerprint images or raw templates are accepted.
+- Corrections keep the student, trip and event type immutable; `status` supports `recorded`, `corrected` and `void`, and voiding is guarded so an active exiting record cannot outlive its boarding record.
+- Role scoping in `app/api/boarding_access.py`: admins manage all events, drivers manage only their own trips, guardians read only events for linked children, and anonymous callers receive 401. Manifest reads reuse the trip scoping rules.
+- Admin Boarding screen with record form, search/event-type/status filters, correction and two-step voiding; driver Passengers tab shows the active trip manifest with Board/Exit actions and manual/fingerprint selection.
+- Meta and navigation now report Phase 9 with `boarding` available. No schema migration was needed: the `boarding_events` table already existed in the Phase 1 schema.
+
+**Tests performed**
+- `pytest`: 76 passed; `alembic check`: no schema drift.
+- Vitest: 48 passed across 9 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover the full manifest lifecycle, corrections/voids, duplicate and ordering guards, active-trip and assignment validation, fingerprint enrolment checks, role scoping (admin/driver/guardian/anonymous) and manifest filtering.
+- Frontend tests cover the admin event list, manual event creation, two-step voiding, the driver manifest with boarding actions and the boarding service contract.
+
+**Remaining issues / honest limitations**
+- Fingerprint events assume the AS608 sensor already matched on the device; there is no device handshake, scan ingest endpoint or offline queue until the hardware phases.
+- Event timestamps are server-generated; the API does not yet accept a device-reported scan time.
+- The manifest covers the trip's route/bus assignments only — there is no booking or ad-hoc passenger flow.
+- There is no clock-based automatic reconciliation or notification when a boarded student is missing at exit.
 
 ---
 

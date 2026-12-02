@@ -1,4 +1,4 @@
-# Architecture (Phases 1–8)
+# Architecture (Phases 1–9)
 
 ## One system, one database
 
@@ -126,6 +126,23 @@ Driver workspace         ──> 403 <───┘
 - `app/services/fingerprints.py` flattens the student relationship into the response. Deleting an enrolment is allowed; deleting a student with enrolments returns 409 until the metadata is removed.
 - The admin screen and the parent child cards share `src/services/fingerprints.ts`. The parent call is supplementary, so a failure never hides the child list.
 - No schema migration was needed: the `fingerprint_enrollments` model, unique constraint and indexes already existed in the Phase 1 schema.
+
+## Phase 9 boarding and exiting events
+
+```
+Admin Boarding screen ──┐
+Driver Passengers tab ──┼─> /api/events/boarding|exiting ─> boarding_events ─> SQLite
+Guardian history (read) ┘            │
+                                     └─> /api/trips/{id}/passengers (manifest)
+```
+
+- `app/api/boarding_access.py` centralizes scoping: admins manage every event, drivers manage only events on trips assigned to their profile, and guardians read only events for students linked through `StudentGuardian`. Manifest reads reuse the Phase 7 trip scoping helpers.
+- `app/api/boarding.py` validates that the trip is active, derives `bus_id` from the trip, and requires an active assignment on the trip's route and bus. It rejects duplicate boarding/exiting records and enforces board-before-exit ordering.
+- `verification_method=fingerprint` only checks enrolment metadata: an `enrolled` template must exist for the student and optional device. Raw fingerprint images or template payloads are never accepted, so matching remains on the AS608 sensor.
+- Corrections keep student, trip and event type immutable. `status` moves between `recorded`, `corrected` and `void`, and an active exiting event blocks voiding its boarding event.
+- `app/services/boarding.py` flattens student/trip summaries for events and builds manifest entries. The manifest de-duplicates assignment history per student, filters by bus/effective date, ignores void events, and reports `pending`/`boarded`/`exited` with expected/boarded/exited counts.
+- Admin Boarding and the driver Passengers tab share `src/services/boarding.ts`.
+- No schema migration was needed: the `boarding_events` model, unique constraint (student, trip, event type) and coordinate checks already existed in the Phase 1 schema.
 
 ## Data integrity decisions
 

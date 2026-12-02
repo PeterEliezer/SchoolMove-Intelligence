@@ -38,6 +38,12 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/fingerprint-enrollments/{id}` | admin or guardian | Enrolment details with a student summary (guardians see only linked children) |
 | PATCH | `/api/fingerprint-enrollments/{id}` | admin | Update template/device metadata or status |
 | DELETE | `/api/fingerprint-enrollments/{id}` | admin | Remove an enrolment |
+| GET | `/api/boarding-events` | admin, driver or guardian | Paginated event list (`q`, `event_type`, `status`, `trip_id`, `student_id`, `limit`, `offset`), scoped by role |
+| GET | `/api/boarding-events/{id}` | admin, driver or guardian | Event details with student and trip summaries (scoped by role) |
+| POST | `/api/events/boarding` | admin or assigned driver | Record a boarding event on an active trip |
+| POST | `/api/events/exiting` | admin or assigned driver | Record an exiting event after boarding |
+| PATCH | `/api/boarding-events/{id}` | admin or assigned driver | Correct or void an event (student/trip/type immutable) |
+| GET | `/api/trips/{id}/passengers` | admin, driver or guardian | Trip passenger manifest with boarded/exited reconciliation |
 | GET | `/api/trips` | admin, driver or guardian | Paginated trip list (`q`, `status`, `trip_type`, `driver_id`, `route_id`, `bus_id`, `limit`, `offset`), scoped by role |
 | POST | `/api/trips` | admin | Schedule a trip |
 | GET | `/api/trips/{id}` | admin, driver or guardian | Trip details (scoped by role) |
@@ -134,11 +140,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip and fingerprint reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people, assignment or fingerprint data access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments and fingerprint metadata, and buses/routes/trips used by those children; no driver records (403) |
+| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, fingerprint and boarding reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events; no people, assignment, fingerprint or driver-list access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata and boarding events, and buses/routes/trips used by those children; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet and fingerprint writes require the `admin` role.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint and boarding-event writes require the `admin` role or, for boarding events, the trip's assigned driver.
 
 ## Students and guardians (Phase 4)
 
@@ -283,9 +289,42 @@ Content-Type: application/json
 
 List responses use `{ items, total, limit, offset }` and support `q` across student names/codes and template/device IDs plus `status` and `student_id` filters. Admins see all enrolments, guardians see only metadata for linked children, drivers receive 403, and anonymous callers receive 401. Deleting a student with enrolment metadata returns 409 until the enrolments are removed.
 
+## Boarding and exiting events (Phase 9)
+
+Record a boarding or exiting event; the trip supplies the bus:
+
+```http
+POST /api/events/boarding
+Authorization: Bearer <admin_or_assigned_driver_token>
+Content-Type: application/json
+
+{
+  "student_id": 1,
+  "trip_id": 1,
+  "verification_method": "manual",
+  "device_id": null,
+  "latitude": -1.503,
+  "longitude": 29.65
+}
+```
+
+Events require an `active` trip (409 otherwise). The student must have an active transport assignment on the trip's route and either the trip's bus or no bus (422). `verification_method` defaults to `manual`; `fingerprint` requires an `enrolled` fingerprint template for the student and, when supplied, the matching `device_id` (422). Raw fingerprint images or template data are rejected as extra fields. `bus_id` and `event_timestamp` are derived on the server.
+
+A student may have at most one boarding and one exiting record per trip (409 on a duplicate), and an exiting event requires a non-void boarding record first. `PATCH /api/boarding-events/{id}` accepts `verification_method`, `device_id`, `latitude`, `longitude` and `status` (`recorded`, `corrected`, `void`); the student, trip and event type cannot change. An active exiting record blocks voiding its boarding record until the exiting record is voided.
+
+List responses use `{ items, total, limit, offset }` with student and trip summaries and support `q` across student code/name, device ID, route name and bus registration plus `event_type`, `status`, `trip_id` and `student_id` filters. Admins see all events, drivers see events on their own trips, and guardians see events for linked children (read-only; writes return 403).
+
+The manifest endpoint reconciles events against the trip's expected passengers:
+
+```http
+GET /api/trips/1/passengers
+Authorization: Bearer <token>
+```
+
+Each item contains the student, assignment, pickup/dropoff stop, `boarding`/`exiting` events (or null) and a `state` of `pending`, `boarded` or `exited`, alongside `expected`, `boarded` and `exited` counts. Only active assignments effective on or before today, matching the trip's route and bus (or with no bus), are included; duplicate assignment history collapses to the newest per student. Void events are ignored. Manifest reads use the same role scoping as trip reads.
+
 ## Planned in later phases (not implemented)
 
-- `/api/events/boarding`, `/api/events/exiting`, `/api/trips/{id}/passengers`
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - `/api/incidents`, `/api/notifications`, `/api/reports/*`
 - refresh tokens, logout/revocation and password reset

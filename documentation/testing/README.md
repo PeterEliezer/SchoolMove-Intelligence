@@ -1,6 +1,6 @@
-# Testing (Phases 1–8)
+# Testing (Phases 1–9)
 
-Latest verified totals: **71 backend tests passed**, **43 frontend tests passed across 8 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **76 backend tests passed**, **48 frontend tests passed across 9 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 8 and module availability/status (trips, assignments, fleet, drivers, routes and fingerprint available).
+- `GET /api/meta` reports phase 9 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint and boarding available).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -49,6 +49,11 @@ npm run build
 - Fingerprint validation: blank/extra fields rejected, template uniqueness per device including null devices, and student deletion blocked while enrolments exist.
 - Fingerprint status bookkeeping: `pending` clears timestamps, `enrolled` stamps `enrolled_at`, and `disabled` preserves the original enrolment time.
 - Fingerprint role scopes: admins see all metadata, guardians see only linked children, drivers get 403, anonymous callers get 401, and null template/status updates are rejected.
+- Boarding/exiting lifecycle: manual manifestation, duplicate 409s, board-before-exit ordering, corrections, voiding and the boarding-void guard against an active exiting record.
+- Boarding validation: active-trip requirement, missing/unassigned students (422), bus/route assignment matching, coordinate ranges and rejection of extra payloads such as raw fingerprint images.
+- Fingerprint event verification: enrolled-template requirement, optional device matching, disabled-template rejection and switching the verification method after recording.
+- Boarding role scopes: admins manage all events, drivers see/manage only their own trips (404 elsewhere), guardians read linked children's events and manifest but receive 403 on writes, and anonymous callers get 401.
+- Manifest reconciliation: bus/effective-date filtering, duplicate assignment collapse, void-event exclusion and expected/boarded/exited counts.
 - `alembic check` reports no schema drift.
 
 Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
@@ -71,6 +76,8 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Driver trip workspace shows only scoped trips with lifecycle actions, and driver home highlights the active trip.
 - Admin fingerprint screen lists template/device/status metadata, enrols a template from the form, confirms deletion in two steps and shows the metadata-only privacy notice.
 - Parent child cards show guardian-scoped fingerprint enrolment metadata and keep the child list visible when enrolment loading fails.
+- Admin boarding screen lists events with verification metadata, records manual events, and voids in two steps.
+- Driver passengers screen loads the active trip manifest and records boarding for a pending passenger.
 - Admin overview and parent home use real API counts/lists rather than hardcoded values.
 - Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
 
@@ -78,4 +85,4 @@ Frontend tests mock the Axios layer; they verify UI behaviour and API contract u
 
 ## Not yet tested (later phases)
 
-Boarding/exiting deduplication, passenger reconciliation, live device enrolment, incident reporting, GPS, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
+Boarding/exiting deduplication and passenger reconciliation are now covered; still untested: live device enrolment and scan ingest, incident reporting, GPS, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.

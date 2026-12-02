@@ -4,6 +4,7 @@ import { RoleGuard } from './features/auth/RoleGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { MobileLayout } from './layouts/MobileLayout'
 import AdminAssignmentsPage from './pages/admin/AdminAssignmentsPage'
+import AdminBoardingPage from './pages/admin/AdminBoardingPage'
 import AdminDriversPage from './pages/admin/AdminDriversPage'
 import AdminFingerprintPage from './pages/admin/AdminFingerprintPage'
 import AdminFleetPage from './pages/admin/AdminFleetPage'
@@ -13,6 +14,7 @@ import AdminRoutesPage from './pages/admin/AdminRoutesPage'
 import AdminStudentsPage from './pages/admin/AdminStudentsPage'
 import AdminTripsPage from './pages/admin/AdminTripsPage'
 import DriverHomePage from './pages/driver/DriverHomePage'
+import DriverPassengersPage from './pages/driver/DriverPassengersPage'
 import DriverTripPage from './pages/driver/DriverTripPage'
 import FoundationPage from './pages/FoundationPage'
 import LoginPage from './pages/LoginPage'
@@ -43,6 +45,7 @@ export default function App() {
         <Route path="routes" element={<AdminRoutesPage />} />
         <Route path="assignments" element={<AdminAssignmentsPage />} />
         <Route path="trips" element={<AdminTripsPage />} />
+        <Route path="boarding" element={<AdminBoardingPage />} />
         {adminNavItems
           .filter(
             (item) =>
@@ -54,7 +57,8 @@ export default function App() {
               item.to !== '/admin/drivers' &&
               item.to !== '/admin/routes' &&
               item.to !== '/admin/assignments' &&
-              item.to !== '/admin/trips',
+              item.to !== '/admin/trips' &&
+              item.to !== '/admin/boarding',
           )
           .map((item) => (
             <Route
@@ -81,8 +85,9 @@ export default function App() {
       >
         <Route index element={<DriverHomePage />} />
         <Route path="trip" element={<DriverTripPage />} />
+        <Route path="passengers" element={<DriverPassengersPage />} />
         {driverTabs
-          .filter((tab) => tab.to !== '/driver')
+          .filter((tab) => tab.to !== '/driver' && tab.to !== '/driver/trip' && tab.to !== '/driver/passengers')
           .map((tab) => (
             <Route
               key={tab.to}

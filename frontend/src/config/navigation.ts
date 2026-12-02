@@ -2,6 +2,7 @@ import {
   Bell,
   BusFront,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   Fingerprint,
@@ -50,6 +51,7 @@ export const adminNavGroups: NavGroup[] = [
       { to: '/admin/routes', label: 'Routes', icon: Route, moduleKey: 'routes' },
       { to: '/admin/assignments', label: 'Assignments', icon: Link2, moduleKey: 'assignments' },
       { to: '/admin/trips', label: 'Trips', icon: CalendarDays, moduleKey: 'trips' },
+      { to: '/admin/boarding', label: 'Boarding', icon: ClipboardCheck, moduleKey: 'boarding' },
     ],
   },
   {
