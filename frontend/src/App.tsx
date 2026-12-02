@@ -9,6 +9,7 @@ import AdminDriversPage from './pages/admin/AdminDriversPage'
 import AdminFingerprintPage from './pages/admin/AdminFingerprintPage'
 import AdminFleetPage from './pages/admin/AdminFleetPage'
 import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
+import AdminLiveMapPage from './pages/admin/AdminLiveMapPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
 import AdminRoutesPage from './pages/admin/AdminRoutesPage'
 import AdminStudentsPage from './pages/admin/AdminStudentsPage'
@@ -19,6 +20,7 @@ import DriverTripPage from './pages/driver/DriverTripPage'
 import FoundationPage from './pages/FoundationPage'
 import LoginPage from './pages/LoginPage'
 import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
+import ParentBusMapPage from './pages/parent/ParentBusMapPage'
 import ParentChildrenPage from './pages/parent/ParentChildrenPage'
 import ParentHomePage from './pages/parent/ParentHomePage'
 
@@ -46,6 +48,7 @@ export default function App() {
         <Route path="assignments" element={<AdminAssignmentsPage />} />
         <Route path="trips" element={<AdminTripsPage />} />
         <Route path="boarding" element={<AdminBoardingPage />} />
+        <Route path="live-map" element={<AdminLiveMapPage />} />
         {adminNavItems
           .filter(
             (item) =>
@@ -58,7 +61,8 @@ export default function App() {
               item.to !== '/admin/routes' &&
               item.to !== '/admin/assignments' &&
               item.to !== '/admin/trips' &&
-              item.to !== '/admin/boarding',
+              item.to !== '/admin/boarding' &&
+              item.to !== '/admin/live-map',
           )
           .map((item) => (
             <Route
@@ -113,8 +117,12 @@ export default function App() {
       >
         <Route index element={<ParentHomePage />} />
         <Route path="children" element={<ParentChildrenPage />} />
+        <Route path="map" element={<ParentBusMapPage />} />
         {parentTabs
-          .filter((tab) => tab.to !== '/parent' && tab.to !== '/parent/children')
+          .filter(
+            (tab) =>
+              tab.to !== '/parent' && tab.to !== '/parent/children' && tab.to !== '/parent/map',
+          )
           .map((tab) => (
             <Route
               key={tab.to}

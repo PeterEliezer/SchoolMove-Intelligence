@@ -44,6 +44,11 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | POST | `/api/events/exiting` | admin or assigned driver | Record an exiting event after boarding |
 | PATCH | `/api/boarding-events/{id}` | admin or assigned driver | Correct or void an event (student/trip/type immutable) |
 | GET | `/api/trips/{id}/passengers` | admin, driver or guardian | Trip passenger manifest with boarded/exited reconciliation |
+| GET | `/api/gps-positions` | admin, driver or guardian | Paginated GPS history (`bus_id`, `trip_id`, `source`, `since`, `until`, `limit`, `offset`), scoped by role |
+| POST | `/api/gps-positions` | admin or assigned driver | Record a position with an explicit source (`device`, `simulation`, `manual`) |
+| GET | `/api/gps-positions/latest` | admin, driver or guardian | Latest position per visible bus |
+| GET | `/api/gps-positions/{id}` | admin, driver or guardian | GPS position details (scoped by role) |
+| GET | `/api/trips/{id}/track` | admin, driver or guardian | Ordered GPS track for a trip (scoped by role) |
 | GET | `/api/trips` | admin, driver or guardian | Paginated trip list (`q`, `status`, `trip_type`, `driver_id`, `route_id`, `bus_id`, `limit`, `offset`), scoped by role |
 | POST | `/api/trips` | admin | Schedule a trip |
 | GET | `/api/trips/{id}` | admin, driver or guardian | Trip details (scoped by role) |
@@ -87,8 +92,8 @@ Example health response:
   "status": "ok",
   "app": "SchoolMove Intelligence API",
   "version": "0.1.0",
-  "phase": 8,
-  "timestamp": "2026-11-30T12:00:00.000000Z",
+  "phase": 10,
+  "timestamp": "2026-12-02T12:00:00.000000Z",
   "database": {
     "status": "ok",
     "backend": "sqlite",
@@ -141,10 +146,10 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
 | `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, fingerprint and boarding reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events; no people, assignment, fingerprint or driver-list access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata and boarding events, and buses/routes/trips used by those children; no driver records (403) |
+| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, plus GPS positions for assigned buses/trips; no people, assignment, fingerprint or driver-list access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata and boarding events, and buses/routes/trips/GPS positions used by those children; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint and boarding-event writes require the `admin` role or, for boarding events, the trip's assigned driver.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint and boarding-event writes require the `admin` role or, for boarding events, the trip's assigned driver; GPS writes require the `admin` role or the driver assigned to the selected bus/trip.
 
 ## Students and guardians (Phase 4)
 
@@ -322,6 +327,38 @@ Authorization: Bearer <token>
 ```
 
 Each item contains the student, assignment, pickup/dropoff stop, `boarding`/`exiting` events (or null) and a `state` of `pending`, `boarded` or `exited`, alongside `expected`, `boarded` and `exited` counts. Only active assignments effective on or before today, matching the trip's route and bus (or with no bus), are included; duplicate assignment history collapses to the newest per student. Void events are ignored. Manifest reads use the same role scoping as trip reads.
+
+## GPS positions and live fleet map (Phase 10)
+
+Record a position with an explicit source:
+
+```http
+POST /api/gps-positions
+Authorization: Bearer <admin_or_assigned_driver_token>
+Content-Type: application/json
+
+{
+  "bus_id": 1,
+  "trip_id": 1,
+  "latitude": -1.503,
+  "longitude": 29.65,
+  "accuracy": 4.5,
+  "source": "simulation"
+}
+```
+
+`source` is `device`, `simulation` or `manual` and defaults to `manual` for API writes. `trip_id` is optional; when supplied it must exist and belong to the selected `bus_id` (422). Latitude/longitude are range-checked, `accuracy` cannot be negative, and extra fields are rejected. `recorded_at` defaults to the current UTC time and may not be more than five minutes in the future (422). Responses include `id`, `bus_id`, `trip_id`, coordinates, `recorded_at`, `source`, `accuracy` and nested bus/trip summaries.
+
+```http
+GET /api/gps-positions?bus_id=1&source=simulation&since=2026-12-02T00:00:00
+GET /api/gps-positions/latest
+GET /api/gps-positions/1
+GET /api/trips/1/track
+```
+
+History responses use `{ items, total, limit, offset }` and are ordered newest first; `/latest` returns one newest position per visible bus with a `count`, and the trip track is ordered oldest first. Admins see all positions. Drivers see positions for buses assigned to them and may write only for those buses/trips. Guardians see only positions for buses linked through active transport assignments for their children. Anonymous callers receive 401; unauthorized writes receive 403.
+
+Authenticated hardware ingestion at `POST /api/devices/gps` is **not implemented yet** and remains part of the hardware phase. Until then, no position is live hardware data unless its `source` says `device`; the UI labels simulations as **DEMO MODE**.
 
 ## Planned in later phases (not implemented)
 

@@ -57,6 +57,17 @@ vi.mock('../services/trips', () => ({
   startTrip: vi.fn(),
   updateTrip: vi.fn(),
 }))
+vi.mock('../services/gps', () => ({
+  describeGpsError: vi.fn((error: unknown) => String(error)),
+  getGpsPosition: vi.fn(),
+  getLatestGpsPositions: vi.fn().mockResolvedValue({ items: [], count: 0 }),
+  getTripTrack: vi.fn(),
+  listGpsPositions: vi.fn(),
+  recordGpsPosition: vi.fn(),
+}))
+vi.mock('../components/FleetMap', () => ({
+  FleetMap: () => <div data-testid="fleet-map" />,
+}))
 vi.mock('../pages/LoginPage', () => ({
   default: () => <h2>Sign in</h2>,
 }))
@@ -64,8 +75,8 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 8,
-  phase_name: 'Fingerprint enrolment and sensor template metadata',
+  phase: 10,
+  phase_name: 'GPS positions and live fleet map',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
     { key: 'students', name: 'Student management', phase: 4, status: 'available' },
@@ -81,7 +92,9 @@ const meta: MetaResponse = {
       status: 'available',
     },
     { key: 'trips', name: 'Trip management', phase: 7, status: 'available' },
-    { key: 'gps', name: 'GPS and live map', phase: 10, status: 'planned' },
+    { key: 'boarding', name: 'Boarding and exiting', phase: 9, status: 'available' },
+    { key: 'gps', name: 'GPS and live map', phase: 10, status: 'available' },
+    { key: 'reports', name: 'Reports', phase: 13, status: 'planned' },
   ],
 }
 
@@ -118,14 +131,25 @@ describe('Role layouts and guard', () => {
 
   it('shows the administrator sidebar and backend-driven placeholder phase', async () => {
     mockSession('admin')
-    renderApp('/admin/live-map')
+    renderApp('/admin/reports')
 
     expect(
       await screen.findByRole('navigation', { name: 'Administrator navigation' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Live fleet map' })).toBeInTheDocument()
     expect(await screen.findByText('This module is not implemented yet')).toBeInTheDocument()
-    expect(await screen.findByText(/scheduled for Phase 10/)).toBeInTheDocument()
+    expect(await screen.findByText(/scheduled for Phase 13/)).toBeInTheDocument()
+  })
+
+  it('opens the real live fleet map instead of a placeholder', async () => {
+    mockSession('admin')
+    renderApp('/admin/live-map')
+
+    expect(
+      (await screen.findAllByRole('heading', { name: 'Live fleet map' })).length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByText(/DEMO MODE/)).toBeInTheDocument()
+    expect(await screen.findByTestId('fleet-map')).toBeInTheDocument()
   })
 
   it('opens the real students screen instead of a placeholder', async () => {

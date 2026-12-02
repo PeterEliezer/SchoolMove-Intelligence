@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 9 — Boarding and exiting events with passenger manifest.**
-> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, scheduled trips with a guarded start → complete lifecycle, fingerprint template enrolment metadata, and boarding/exiting events reconciled against each trip's passenger manifest. Drivers manage only their own trips and record events on those trips; guardians see only trips and events linked to their children. GPS, notifications, reports and hardware integration remain **not implemented yet**. See [Phase 9 report](#phase-9-report).
+> **Current status: Phase 10 — GPS positions and live fleet map.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, scheduled trips with a guarded start → complete lifecycle, fingerprint template enrolment metadata, boarding/exiting events reconciled against each trip's passenger manifest, and GPS position ingestion with a live fleet map. Every GPS position is explicitly labelled by source (`device`, `simulation`, `manual`); because no GPS hardware is connected, map data is manual or simulated and the UI reports **DEMO MODE** honestly. Drivers manage only their own trips and record events/positions for their own buses or trips; guardians see only buses, trips and events linked to their children. Authenticated device GPS ingestion, notifications, reports and hardware integration remain **not implemented yet**. See [Phase 10 report](#phase-10-report).
 
 ---
 
@@ -126,6 +126,9 @@ npm run dev
 | `POST http://127.0.0.1:8000/api/events/boarding` | Record a boarding event (admin or assigned driver) |
 | `POST http://127.0.0.1:8000/api/events/exiting` | Record an exiting event (admin or assigned driver) |
 | `GET http://127.0.0.1:8000/api/trips/{id}/passengers` | Trip passenger manifest with boarded/exited reconciliation |
+| `GET/POST http://127.0.0.1:8000/api/gps-positions` | Role-scoped GPS position history / record a position |
+| `GET http://127.0.0.1:8000/api/gps-positions/latest` | Latest GPS position per visible bus |
+| `GET http://127.0.0.1:8000/api/trips/{id}/track` | Ordered GPS track for a trip (scoped by role) |
 | `GET/POST http://127.0.0.1:8000/api/buses` | Role-scoped bus list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/drivers` | Role-scoped driver list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/routes` | Role-scoped route list / admin create |
@@ -240,6 +243,23 @@ curl http://127.0.0.1:8000/api/trips/1/passengers -H "Authorization: Bearer $TOK
 ```
 
 Events can only be recorded on an `active` trip, the student must have an active assignment on the trip's route and bus (HTTP 422), and a student cannot board twice or exit before boarding on the same trip (HTTP 409). Fingerprint verification requires an `enrolled` template for the student and, when supplied, that device (HTTP 422); raw fingerprint images or template data are never accepted. Corrections keep the student, trip and event type immutable, and the `status` field moves between `recorded`, `corrected` and `void`. A voided boarding cannot leave an active exiting event behind. Admins see all events, drivers see only their own trips' events, and guardians see only events for their linked children (reads only; writes return HTTP 403).
+
+## GPS positions and live fleet map (Phase 10)
+
+Sign in as `admin` to open **Live fleet map**. The page shows the latest reported position for each visible bus on a Leaflet/OpenStreetMap map, refreshes every 30 seconds, and lets admins record a manual or simulated position. Every position is labelled with its `source` and the screen clearly states **DEMO MODE — No GPS hardware is connected**.
+
+```powershell
+# Record a manual or simulated position
+curl -X POST http://127.0.0.1:8000/api/gps-positions -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"bus_id":1,"trip_id":1,"latitude":-1.503,"longitude":29.65,"source":"simulation"}'
+
+# Latest position per visible bus
+curl http://127.0.0.1:8000/api/gps-positions/latest -H "Authorization: Bearer $TOKEN"
+
+# Ordered trip track
+curl http://127.0.0.1:8000/api/trips/1/track -H "Authorization: Bearer $TOKEN"
+```
+
+`source` must be `device`, `simulation` or `manual` (defaults to `manual` for API writes). `trip_id` is optional but must belong to the selected bus (HTTP 422), coordinates are range-checked, accuracy cannot be negative, and future `recorded_at` values beyond 5 minutes are rejected. Admins see all positions; drivers see and write positions only for buses assigned to them or their trips; guardians read only positions for buses linked to their children's active assignments. Authenticated device ingestion (`POST /api/devices/gps`) remains deferred to the hardware phase.
 
 ---
 
@@ -639,6 +659,40 @@ SchoolMove_Intelligence/
 - Event timestamps are server-generated; the API does not yet accept a device-reported scan time.
 - The manifest covers the trip's route/bus assignments only — there is no booking or ad-hoc passenger flow.
 - There is no clock-based automatic reconciliation or notification when a boarded student is missing at exit.
+
+---
+
+## Phase 10 report
+
+**Files created**
+- Backend: `app/schemas/gps.py`, `app/api/gps_access.py`, `app/api/gps.py`, `app/services/gps.py`, `app/tests/test_gps.py`.
+- Frontend: `src/types/gps.ts`, `src/services/gps.ts`, `src/components/FleetMap.tsx`, `src/pages/admin/AdminLiveMapPage.tsx`, `src/pages/parent/ParentBusMapPage.tsx`, `src/pages/GpsPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/App.tsx`, `src/layouts/RoleLayouts.test.tsx`.
+- Documentation: root README plus API, architecture, testing and hardware guides.
+
+**Functionality implemented**
+- `GET /api/gps-positions` with role-scoped history, `bus_id`/`trip_id`/`source`/`since`/`until` filters and pagination; `GET /api/gps-positions/latest` returns one newest position per visible bus; `GET /api/gps-positions/{id}` returns details.
+- `POST /api/gps-positions` records a position with an explicit `source` (`device`, `simulation`, `manual`, default `manual`), coordinates range-checked, non-negative accuracy, and `trip_id` required to match `bus_id`. Future timestamps beyond five minutes are rejected.
+- `GET /api/trips/{id}/track` returns the ordered GPS track for a trip using the Phase 7 trip scoping rules.
+- Role scoping in `app/api/gps_access.py`: admins see all positions; drivers see positions for assigned buses and may write for assigned buses/trips; guardians read positions only for buses linked to their children's active assignments; anonymous callers receive 401 and unauthorized writes receive 403.
+- Admin **Live fleet map** with Leaflet/OpenStreetMap markers, latest-position table, manual/simulated recording form, 30-second refresh and a prominent **DEMO MODE** notice. Parent **Bus map** is read-only and guardian-scoped.
+- Every position row and marker is labelled by source; the UI reports that GPS hardware is **Not connected** instead of implying live tracking.
+- Meta and navigation now report Phase 10 with `gps` available. No schema migration was needed: the `gps_positions` table already existed in the Phase 1 schema.
+
+**Tests performed**
+- `pytest`: 79 passed; `alembic check`: no schema drift.
+- Vitest: 54 passed across 10 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover ingestion, source defaults/filters, latest-per-bus, trip tracks, bus/trip validation, future timestamps, pagination, role scoping (admin/driver/guardian/anonymous) and write denial.
+- Frontend tests cover the admin live map + position form, honest DEMO/source labels, the guardian read-only map and empty states.
+
+**Remaining issues / honest limitations**
+- No GPS hardware or authenticated device ingest exists yet; `POST /api/devices/gps` and device credentials arrive in the hardware phase.
+- The map displays the latest point per bus but does not yet draw the full trip track polyline, add stop overlays or detect stale positions by threshold.
+- Manual/simulated positions can be entered by an admin or assigned driver, but there is no background simulator process generating a moving fleet.
+- Position history is retained indefinitely; no retention or pruning policy exists yet.
 
 ---
 

@@ -1,4 +1,4 @@
-# Architecture (Phases 1–9)
+# Architecture (Phases 1–10)
 
 ## One system, one database
 
@@ -144,12 +144,30 @@ Guardian history (read) ┘            │
 - Admin Boarding and the driver Passengers tab share `src/services/boarding.ts`.
 - No schema migration was needed: the `boarding_events` model, unique constraint (student, trip, event type) and coordinate checks already existed in the Phase 1 schema.
 
+## Phase 10 GPS positions and live fleet map
+
+```
+Admin Live fleet map ──┐
+Guardian Bus map ──────┼─> /api/gps-positions ─────────────> gps_positions ─> SQLite
+Driver API writes ─────┘           │
+                                   └─> /api/gps-positions/latest
+                                   └─> /api/trips/{id}/track
+```
+
+- `app/api/gps_access.py` centralizes read scoping and write checks. Admins see all positions. Drivers see positions for buses with an active `BusDriverAssignment` and may write for those buses/trips. Guardians see positions for buses reached through active `StudentTransportAssignment` rows for linked children. Anonymous reads/writes receive 401.
+- `app/api/gps.py` validates the bus reference, requires `trip_id` to belong to that bus, range-checks coordinates and accuracy, and rejects `recorded_at` more than five minutes in the future. `source` is mandatory at the data level and defaults to `manual` for API writes.
+- `/api/gps-positions/latest` uses a window function partitioned by `bus_id` so the map receives exactly one newest row per visible bus without N+1 queries. History is paginated newest first; `/api/trips/{id}/track` reuses Phase 7 trip scoping and returns oldest first.
+- `app/services/gps.py` flattens the bus/trip relationships into the response. Positions are explicit about their origin: `device`, `simulation` or `manual`. There is no hidden default that could present simulated data as live hardware.
+- The admin **Live fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and show a **DEMO MODE** notice while `hardware_connected` is false.
+- No schema migration was needed: the `gps_positions` model, coordinate checks, source enum and indexes already existed in the Phase 1 schema.
+- Authenticated device ingestion (`POST /api/devices/gps`) is deliberately deferred. When added in the hardware phase it should call the same validation/storage path rather than introducing a second GPS pipeline.
+
 ## Data integrity decisions
 
 - Enums are stored as their **values** (`active`, `boarding`, `fingerprint`, …) using portable SQLAlchemy `Enum` types with CHECK constraints.
 - Foreign keys use explicit `ON DELETE` behaviour (`CASCADE`, `RESTRICT`, `SET NULL`).
 - Unique constraints prevent duplicate stop order, duplicate bus/driver assignments, duplicate fingerprint template references and duplicate boarding/exiting events per student per trip.
-- Coordinate columns have range CHECK constraints.
+- Coordinate columns have range CHECK constraints, including GPS latitude/longitude and non-negative accuracy; GPS rows carry an explicit `source` enum.
 - `device_events.payload` uses SQLAlchemy JSON (stored as TEXT by SQLite).
 
 ## SQLite-only boundary

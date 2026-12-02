@@ -1,6 +1,6 @@
-# Testing (Phases 1–9)
+# Testing (Phases 1–10)
 
-Latest verified totals: **76 backend tests passed**, **48 frontend tests passed across 9 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **79 backend tests passed**, **54 frontend tests passed across 10 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 9 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint and boarding available).
+- `GET /api/meta` reports phase 10 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding and GPS available; notifications remain planned).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -54,6 +54,9 @@ npm run build
 - Fingerprint event verification: enrolled-template requirement, optional device matching, disabled-template rejection and switching the verification method after recording.
 - Boarding role scopes: admins manage all events, drivers see/manage only their own trips (404 elsewhere), guardians read linked children's events and manifest but receive 403 on writes, and anonymous callers get 401.
 - Manifest reconciliation: bus/effective-date filtering, duplicate assignment collapse, void-event exclusion and expected/boarded/exited counts.
+- GPS ingestion: default `manual` source, explicit `simulation`/`device` sources, nested bus/trip summaries, optional trip, coordinate/accuracy validation and a five-minute future timestamp guard.
+- GPS history and map reads: `bus_id`/`trip_id`/`source`/`since`/`until` filters, newest-first pagination, latest-per-bus windowing, oldest-first trip tracks and 404 for unknown positions.
+- GPS role scopes: admins see/write all, drivers see/write only assigned buses/trips (403 elsewhere), guardians read only buses linked to their children, and anonymous callers get 401.
 - `alembic check` reports no schema drift.
 
 Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
@@ -78,11 +81,13 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Parent child cards show guardian-scoped fingerprint enrolment metadata and keep the child list visible when enrolment loading fails.
 - Admin boarding screen lists events with verification metadata, records manual events, and voids in two steps.
 - Driver passengers screen loads the active trip manifest and records boarding for a pending passenger.
+- Admin live map shows latest bus positions with source labels and the DEMO MODE/hardware-not-connected notice, and records a simulated position from the form.
+- Parent bus map shows guardian-scoped positions, source labels and an honest empty state when nothing has been reported.
 - Admin overview and parent home use real API counts/lists rather than hardcoded values.
 - Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
 
-Frontend tests mock the Axios layer; they verify UI behaviour and API contract usage, not a live backend round trip.
+Frontend tests mock the Axios layer; they verify UI behaviour and API contract usage, not a live backend round trip. Leaflet is mocked in page tests, so map rendering itself is verified by the production build rather than in jsdom.
 
 ## Not yet tested (later phases)
 
-Boarding/exiting deduplication and passenger reconciliation are now covered; still untested: live device enrolment and scan ingest, incident reporting, GPS, device simulation and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
+GPS ingestion, latest-per-bus and trip tracks are now covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, incident reporting, notifications and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.

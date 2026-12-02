@@ -1,10 +1,12 @@
 # Hardware integration — status and plan
 
-## Current status (Phase 8)
+## Current status (Phase 10)
 
-**No hardware is connected.** The health endpoint always reports `hardware_connected: false`. No device endpoints exist yet.
+**No hardware is connected.** The health endpoint always reports `hardware_connected: false`. No authenticated device endpoints exist yet.
 
-Fingerprint **enrolment metadata** can now be recorded manually through `/api/fingerprint-enrollments` and the admin **Fingerprint** screen. This stores only a matched sensor template ID, device ID, status and timestamps — never an image or raw template. A live sensor enrolment/scan flow and authenticated device endpoints arrive with the hardware phases.
+Fingerprint **enrolment metadata** can be recorded manually through `/api/fingerprint-enrollments` and the admin **Fingerprint** screen. This stores only a matched sensor template ID, device ID, status and timestamps — never an image or raw template. Boarding/exiting events can be verified against that metadata, but the AS608 match itself is still performed outside this prototype.
+
+GPS **positions** can now be recorded through `POST /api/gps-positions` and viewed on the admin **Live fleet map** and guardian **Bus map**. Every row has an explicit source. Because no GPS module or device ingestion exists, current map data is entered manually or marked `simulation`; the UI shows **DEMO MODE** and **GPS hardware: Not connected**. Authenticated `POST /api/devices/gps` ingestion and a live sensor/scan flow arrive with the hardware phases.
 
 ## Intended hardware
 
@@ -26,7 +28,7 @@ Fingerprint **enrolment metadata** can now be recorded manually through `/api/fi
 - `POST /api/devices/register`
 - `POST /api/devices/heartbeat`
 - `POST /api/devices/fingerprint-event`
-- `POST /api/devices/gps`
+- `POST /api/devices/gps` — must reuse the Phase 10 validation and `gps_positions` storage, with `source=device`
 - `GET /api/devices/status`
 
-Firmware skeletons will be added under `hardware/esp32/`, `hardware/fingerprint/`, `hardware/gps/` and `hardware/simulator/` in Phase 14.
+Firmware skeletons will be added under `hardware/esp32/`, `hardware/fingerprint/`, `hardware/gps/` and `hardware/simulator/` in Phase 14. Device registration and credentials are not implemented; until then, GPS data from the API is manual or simulated and is labelled accordingly.
