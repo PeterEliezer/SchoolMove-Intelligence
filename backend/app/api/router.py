@@ -6,6 +6,7 @@ from app.api.assignments import router as assignments_router
 from app.api.auth import router as auth_router
 from app.api.buses import router as buses_router
 from app.api.drivers import router as drivers_router
+from app.api.fingerprints import router as fingerprints_router
 from app.api.guardians import router as guardians_router
 from app.api.health import router as health_router
 from app.api.meta import router as meta_router
@@ -22,6 +23,7 @@ router.include_router(users_router)
 router.include_router(students_router)
 router.include_router(guardians_router)
 router.include_router(assignments_router)
+router.include_router(fingerprints_router)
 router.include_router(buses_router)
 router.include_router(drivers_router)
 router.include_router(routes_router)

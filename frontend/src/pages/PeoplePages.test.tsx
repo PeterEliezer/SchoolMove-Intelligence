@@ -29,6 +29,10 @@ vi.mock('../services/assignments', () => ({
   listTransportAssignments: vi.fn(),
 }))
 
+vi.mock('../services/fingerprints', () => ({
+  listEnrollments: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 }),
+}))
+
 vi.mock('../services/people', () => ({
   createGuardian: vi.fn(),
   createStudent: vi.fn(),

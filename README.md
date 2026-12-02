@@ -4,8 +4,8 @@
 
 A unified school transportation management and student safety prototype for private schools in Musanze District, Rwanda. One React frontend, one FastAPI backend, **one SQLite3 database**, and a hardware integration layer prepared for ESP32 devices.
 
-> **Current status: Phase 7 — Trip scheduling and lifecycle management.**
-> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, and scheduled trips with a guarded start → complete lifecycle. Drivers manage only their own trips and guardians see only trips linked to their children. Fingerprint enrolment, boarding events, GPS, notifications, reports and hardware remain **not implemented yet**. See [Phase 7 report](#phase-7-report).
+> **Current status: Phase 8 — Fingerprint enrolment and sensor template metadata.**
+> The system has real JWT login with bcrypt hashing and role-based access control, live student/guardian records, bus/driver/route management, student transport assignments, scheduled trips with a guarded start → complete lifecycle, and fingerprint template enrolment metadata. Drivers manage only their own trips and guardians see only trips and enrolment metadata linked to their children. Boarding events, GPS, notifications, reports and hardware integration remain **not implemented yet**. See [Phase 8 report](#phase-8-report).
 
 ---
 
@@ -121,6 +121,7 @@ npm run dev
 | `GET/POST http://127.0.0.1:8000/api/students` | Role-scoped student list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/guardians` | Guardian list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/transport-assignments` | Role-scoped assignment list / admin create |
+| `GET/POST http://127.0.0.1:8000/api/fingerprint-enrollments` | Role-scoped enrolment metadata / admin create |
 | `GET/POST http://127.0.0.1:8000/api/buses` | Role-scoped bus list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/drivers` | Role-scoped driver list / admin create |
 | `GET/POST http://127.0.0.1:8000/api/routes` | Role-scoped route list / admin create |
@@ -202,6 +203,23 @@ curl -X POST http://127.0.0.1:8000/api/trips/1/complete -H "Authorization: Beare
 
 Only `scheduled` or `delayed` trips can start; only `active` trips can complete; delay applies to `scheduled` trips; cancel applies to `scheduled` or `delayed` trips. Starting a trip sets `actual_start` and rejects the action with HTTP 409 if the same bus or driver already has another active trip. Admins see all trips, drivers see only their assigned trips, and guardians see only trips on routes used by active assignments for their linked children.
 
+## Fingerprint enrolment metadata (Phase 8)
+
+Sign in as `admin` to open **Fingerprint**. You can record a student's sensor template ID, optional device ID and status, then edit or remove it. The AS608 sensor performs matching on the device; the backend never accepts or stores raw fingerprint images or template data — only the matched template ID and enrolment metadata. Guardians see the enrolment metadata for their linked children inside the parent **Children** cards. Drivers receive HTTP 403.
+
+```powershell
+# Enrol a sensor template (pending until confirmed by the device flow)
+curl -X POST http://127.0.0.1:8000/api/fingerprint-enrollments -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"student_id":1,"sensor_template_id":"TPL-001","sensor_device_id":"DEV-01","status":"pending"}'
+
+# Confirm the template
+curl -X PATCH http://127.0.0.1:8000/api/fingerprint-enrollments/1 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"status":"enrolled"}'
+
+# Guardian session: only linked children's enrolments
+curl http://127.0.0.1:8000/api/fingerprint-enrollments -H "Authorization: Bearer $PARENT_TOKEN"
+```
+
+A template ID is unique per device (HTTP 409 on duplicates, including a missing device ID), and `student_id` must reference an existing student (HTTP 422). Moving to `pending` clears both timestamps, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` sets `disabled_at` without losing the original enrolment time. Deleting a student with enrolment metadata returns HTTP 409 until the enrolments are removed.
+
 ---
 
 ## Tests
@@ -265,13 +283,13 @@ Never commit `.env` files. They are excluded by `.gitignore`.
 SchoolMove_Intelligence/
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # health, meta, auth, people, assignments, fleet and trips routers
+│   │   ├── api/            # health, meta, auth, people, assignments, fleet, trips and fingerprint routers
 │   │   ├── core/           # config, logging, JWT/password security, auth dependencies
 │   │   ├── database/       # Base, engine, session
 │   │   ├── models/         # all 19 SQLAlchemy models + shared enums
-│   │   ├── schemas/        # Pydantic response/request schemas (auth, people, assignments, fleet, trips)
-│   │   ├── services/       # response-flattening helpers (people, assignments, fleet, trips)
-│   │   └── tests/          # pytest API, authentication, people, assignment, fleet and trip tests
+│   │   ├── schemas/        # Pydantic response/request schemas (auth, people, assignments, fleet, trips, fingerprints)
+│   │   ├── services/       # response-flattening helpers (people, assignments, fleet, trips, fingerprints)
+│   │   └── tests/          # pytest API, authentication, people, assignment, fleet, trip and fingerprint tests
 │   ├── migrations/         # Alembic environment + revisions
 │   ├── scripts/            # demo user seeding script
 │   ├── alembic.ini
@@ -279,7 +297,7 @@ SchoolMove_Intelligence/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/, layouts/, pages/, features/, hooks/
-│   │   ├── services/       # Axios client, auth, token storage, people, assignment, fleet and trip API calls
+│   │   ├── services/       # Axios client, auth, token storage, people, assignment, fleet, trip and fingerprint API calls
 │   │   ├── types/          # shared TypeScript types
 │   │   └── test/           # Vitest setup
 │   └── ...
@@ -528,7 +546,43 @@ SchoolMove_Intelligence/
 - Guardian trip visibility is inherited from active route assignments, not from individual trip bookings.
 
 **Next phase**
-- Phase 8: fingerprint enrolment and sensor template metadata.
+- Phase 8 — completed; see report below.
+
+---
+
+## Phase 8 report
+
+**Files created**
+- Backend: `app/schemas/fingerprints.py`, `app/api/fingerprint_access.py`, `app/api/fingerprints.py`, `app/services/fingerprints.py`, `app/tests/test_fingerprints.py`.
+- Frontend: `src/types/fingerprints.ts`, `src/services/fingerprints.ts`, `src/pages/admin/AdminFingerprintPage.tsx`, `src/pages/FingerprintPages.test.tsx`.
+
+**Files modified**
+- Backend: `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`.
+- Frontend: `src/App.tsx`, `src/pages/parent/ParentChildrenPage.tsx`, `src/layouts/RoleLayouts.test.tsx`, `src/pages/{PeoplePages,AssignmentsPages}.test.tsx`.
+- Documentation: root README plus API, architecture and testing guides.
+
+**Functionality implemented**
+- `GET/POST/PATCH/DELETE /api/fingerprint-enrollments` with nested student summaries, `q`/`status`/`student_id` filters, pagination and administrator-only writes.
+- Template uniqueness per device (including the no-device case), student reference validation, immutable `student_id` on update, and explicit non-null guards for `sensor_template_id` and `status`.
+- Status bookkeeping: `pending` clears timestamps, `enrolled` stamps `enrolled_at` once and clears `disabled_at`, and `disabled` stamps `disabled_at` while preserving the enrolment time.
+- Role scoping in `app/api/fingerprint_access.py`: admins see all enrolments, guardians see only linked children's metadata, drivers receive 403, and anonymous callers receive 401.
+- Admin Fingerprint screen with create/edit forms, student/status filters, two-step deletion and prominent "metadata only" messaging; parent child cards now show each child's enrolment status, device and template ID.
+- Meta and navigation now report Phase 8 with `fingerprint` available. No schema migration was needed: the `fingerprint_enrollments` table already existed in the Phase 1 schema.
+
+**Tests performed**
+- `pytest`: 71 passed; `alembic check`: no schema drift.
+- Vitest: 43 passed across 8 files; `npm run build`: TypeScript + Vite production build succeeded.
+- API tests cover CRUD, filters, pagination, validation, per-device duplicates, timestamp transitions, role scoping, student reference protection and deletion.
+- Frontend tests cover listing enrolment metadata, creating an enrolment from the form, two-step deletion and the placeholder phase now pointing at Phase 10.
+
+**Remaining issues / honest limitations**
+- Enrolment is manual metadata entry; there is no device handshake or live AS608 enrolment flow until the hardware phases.
+- No boarding/exiting events yet, so an enrolment cannot be exercised in a real scan (Phase 9).
+- Template IDs are stored as opaque strings; the backend cannot verify that a sensor actually issued the value.
+- No retention/audit workflow for revoking or re-enrolling a template beyond the `disabled` status.
+
+**Next phase**
+- Phase 9: boarding and exiting events with fingerprint or manual verification.
 
 ---
 

@@ -64,13 +64,13 @@ vi.mock('../pages/LoginPage', () => ({
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
   version: '0.1.0',
-  phase: 7,
-  phase_name: 'Trip scheduling and lifecycle management',
+  phase: 8,
+  phase_name: 'Fingerprint enrolment and sensor template metadata',
   modules: [
     { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
     { key: 'students', name: 'Student management', phase: 4, status: 'available' },
     { key: 'guardians', name: 'Guardian management', phase: 4, status: 'available' },
-    { key: 'fingerprint', name: 'Fingerprint enrolment', phase: 6, status: 'planned' },
+    { key: 'fingerprint', name: 'Fingerprint enrolment', phase: 8, status: 'available' },
     { key: 'fleet', name: 'Fleet management', phase: 5, status: 'available' },
     { key: 'drivers', name: 'Driver management', phase: 5, status: 'available' },
     { key: 'routes', name: 'Route management', phase: 5, status: 'available' },
@@ -118,14 +118,14 @@ describe('Role layouts and guard', () => {
 
   it('shows the administrator sidebar and backend-driven placeholder phase', async () => {
     mockSession('admin')
-    renderApp('/admin/fingerprint')
+    renderApp('/admin/live-map')
 
     expect(
       await screen.findByRole('navigation', { name: 'Administrator navigation' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Live fleet map' })).toBeInTheDocument()
     expect(await screen.findByText('This module is not implemented yet')).toBeInTheDocument()
-    expect(await screen.findByText(/scheduled for Phase 6/)).toBeInTheDocument()
+    expect(await screen.findByText(/scheduled for Phase 10/)).toBeInTheDocument()
   })
 
   it('opens the real students screen instead of a placeholder', async () => {

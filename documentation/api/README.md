@@ -33,6 +33,11 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/transport-assignments/{id}` | admin or guardian | Assignment details with nested student, route, bus and stops |
 | PATCH | `/api/transport-assignments/{id}` | admin | Update an assignment |
 | DELETE | `/api/transport-assignments/{id}` | admin | Remove an assignment |
+| GET | `/api/fingerprint-enrollments` | admin or guardian | Paginated enrolment metadata (`q`, `status`, `student_id`, `limit`, `offset`), scoped by role |
+| POST | `/api/fingerprint-enrollments` | admin | Enrol a student's sensor template metadata |
+| GET | `/api/fingerprint-enrollments/{id}` | admin or guardian | Enrolment details with a student summary (guardians see only linked children) |
+| PATCH | `/api/fingerprint-enrollments/{id}` | admin | Update template/device metadata or status |
+| DELETE | `/api/fingerprint-enrollments/{id}` | admin | Remove an enrolment |
 | GET | `/api/trips` | admin, driver or guardian | Paginated trip list (`q`, `status`, `trip_type`, `driver_id`, `route_id`, `bus_id`, `limit`, `offset`), scoped by role |
 | POST | `/api/trips` | admin | Schedule a trip |
 | GET | `/api/trips/{id}` | admin, driver or guardian | Trip details (scoped by role) |
@@ -76,7 +81,7 @@ Example health response:
   "status": "ok",
   "app": "SchoolMove Intelligence API",
   "version": "0.1.0",
-  "phase": 6,
+  "phase": 8,
   "timestamp": "2026-11-30T12:00:00.000000Z",
   "database": {
     "status": "ok",
@@ -129,11 +134,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules; all people, assignment, fleet and route reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people or assignment data access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, and buses/routes used by those children; no driver records (403) |
+| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip and fingerprint reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them and all active routes; no people, assignment or fingerprint data access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments and fingerprint metadata, and buses/routes/trips used by those children; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route lists. A driver receives HTTP 403 for people, assignment and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment and fleet writes require the `admin` role.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet and fingerprint writes require the `admin` role.
 
 ## Students and guardians (Phase 4)
 
@@ -254,6 +259,29 @@ Content-Type: application/json
 Responses include nested `route`, `bus` and `driver` summaries plus `status`, `scheduled_start`, `actual_start`, `actual_end` and `created_at`. Referenced route/bus/driver ids must exist (422). `PATCH` changes only scheduling/reassignment fields; status cannot be set through create or update. List responses use `{ items, total, limit, offset }` and support `q` across route, bus, driver code and driver username plus the status/type/id filters listed in the endpoint table.
 
 Lifecycle actions are separate POST endpoints. `start` accepts `scheduled` or `delayed`, sets `actual_start`, and returns 409 if the bus or driver already has another active trip. `complete` accepts only `active` and sets `actual_end`. `delay` accepts only `scheduled`; `cancel` accepts `scheduled` or `delayed`. Illegal transitions return 409. Admins may perform every action; drivers may act only on trips assigned to their profile. Guardians may read trips whose route is used by an active assignment for a linked child, but may not perform lifecycle actions.
+
+## Fingerprint enrolments (Phase 8)
+
+Record only the sensor's matched template ID and enrolment metadata — never a fingerprint image or raw template data:
+
+```http
+POST /api/fingerprint-enrollments
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+  "student_id": 1,
+  "sensor_template_id": "TPL-001",
+  "sensor_device_id": "DEV-01",
+  "status": "pending"
+}
+```
+
+`student_id` must reference an existing student (422) and the template ID is trimmed, required and unique per device (409), including when `sensor_device_id` is omitted. Extra fields such as `raw_image` are rejected (422). Responses include a nested `student` summary plus `status`, `enrolled_at` and `disabled_at`. `student_id` cannot be changed after creation.
+
+`PATCH` accepts `sensor_template_id`, `sensor_device_id` and `status`; explicit nulls for the template or status return 422, while setting `sensor_device_id` to null is allowed. Status transitions maintain timestamps: `pending` clears both, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` sets `disabled_at` without losing `enrolled_at`.
+
+List responses use `{ items, total, limit, offset }` and support `q` across student names/codes and template/device IDs plus `status` and `student_id` filters. Admins see all enrolments, guardians see only metadata for linked children, drivers receive 403, and anonymous callers receive 401. Deleting a student with enrolment metadata returns 409 until the enrolments are removed.
 
 ## Planned in later phases (not implemented)
 

@@ -35,6 +35,9 @@ vi.mock('../services/people', () => ({
   describePeopleError: vi.fn(),
   listStudents: vi.fn(),
 }))
+vi.mock('../services/fingerprints', () => ({
+  listEnrollments: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 }),
+}))
 
 const student: Student = {
   id: 1,

@@ -1,8 +1,10 @@
 # Hardware integration — status and plan
 
-## Current status (Phase 1)
+## Current status (Phase 8)
 
 **No hardware is connected.** The health endpoint always reports `hardware_connected: false`. No device endpoints exist yet.
+
+Fingerprint **enrolment metadata** can now be recorded manually through `/api/fingerprint-enrollments` and the admin **Fingerprint** screen. This stores only a matched sensor template ID, device ID, status and timestamps — never an image or raw template. A live sensor enrolment/scan flow and authenticated device endpoints arrive with the hardware phases.
 
 ## Intended hardware
 

@@ -5,6 +5,7 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { MobileLayout } from './layouts/MobileLayout'
 import AdminAssignmentsPage from './pages/admin/AdminAssignmentsPage'
 import AdminDriversPage from './pages/admin/AdminDriversPage'
+import AdminFingerprintPage from './pages/admin/AdminFingerprintPage'
 import AdminFleetPage from './pages/admin/AdminFleetPage'
 import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
@@ -36,6 +37,7 @@ export default function App() {
         <Route index element={<AdminOverviewPage />} />
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="guardians" element={<AdminGuardiansPage />} />
+        <Route path="fingerprint" element={<AdminFingerprintPage />} />
         <Route path="fleet" element={<AdminFleetPage />} />
         <Route path="drivers" element={<AdminDriversPage />} />
         <Route path="routes" element={<AdminRoutesPage />} />
@@ -47,6 +49,7 @@ export default function App() {
               item.to !== '/admin' &&
               item.to !== '/admin/students' &&
               item.to !== '/admin/guardians' &&
+              item.to !== '/admin/fingerprint' &&
               item.to !== '/admin/fleet' &&
               item.to !== '/admin/drivers' &&
               item.to !== '/admin/routes' &&

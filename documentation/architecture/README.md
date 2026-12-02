@@ -1,4 +1,4 @@
-# Architecture (Phases 1–6)
+# Architecture (Phases 1–8)
 
 ## One system, one database
 
@@ -109,6 +109,23 @@ Driver workspace ────┘        │
 - `PATCH` cannot change status; every status change must go through a lifecycle endpoint so timestamps and conflict checks stay consistent.
 - Admin Trips, driver home and driver workspace screens share `src/services/trips.ts`; lifecycle buttons are disabled for invalid states and cancel/delete use two-step confirmation.
 - No schema migration was needed: the `trips` model and its foreign keys already existed in the Phase 1 schema.
+
+## Phase 8 fingerprint enrolment metadata
+
+```
+Admin Fingerprint screen ─┐
+                          ├─> /api/fingerprint-enrollments ─> SQLite
+Parent child screen      ─┘          │
+Driver workspace         ──> 403 <───┘
+```
+
+- The AS608 sensor performs template matching on the device. The backend accepts only `sensor_template_id` plus optional `sensor_device_id` and status; there is no image upload, base64 field or raw template column anywhere in the schema.
+- `app/api/fingerprint_access.py` centralizes read scoping: admins see all enrolments, guardians see only enrolments for students linked through `StudentGuardian`, and drivers are denied with HTTP 403. Writes use `require_roles(UserRole.ADMIN)`.
+- `app/api/fingerprints.py` validates the student reference, enforces template uniqueness per device (including the null-device case), and keeps `student_id` immutable after creation.
+- Status changes are interpreted in one helper: `pending` clears both timestamps, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` records `disabled_at` without discarding the original enrolment time.
+- `app/services/fingerprints.py` flattens the student relationship into the response. Deleting an enrolment is allowed; deleting a student with enrolments returns 409 until the metadata is removed.
+- The admin screen and the parent child cards share `src/services/fingerprints.ts`. The parent call is supplementary, so a failure never hides the child list.
+- No schema migration was needed: the `fingerprint_enrollments` model, unique constraint and indexes already existed in the Phase 1 schema.
 
 ## Data integrity decisions
 

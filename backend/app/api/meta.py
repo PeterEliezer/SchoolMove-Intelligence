@@ -25,7 +25,7 @@ MODULES: list[ModuleInfo] = [
         status="available",
     ),
     ModuleInfo(key="trips", name="Trip management", phase=7, status="available"),
-    ModuleInfo(key="fingerprint", name="Fingerprint enrollment", phase=8),
+    ModuleInfo(key="fingerprint", name="Fingerprint enrollment", phase=8, status="available"),
     ModuleInfo(key="boarding", name="Boarding and exiting", phase=9),
     ModuleInfo(key="gps", name="GPS and live map", phase=10),
     ModuleInfo(key="parent", name="Parent application", phase=11),
