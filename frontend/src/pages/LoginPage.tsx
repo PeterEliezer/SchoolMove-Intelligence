@@ -6,6 +6,7 @@ import { AppLogo } from '../components/AppLogo'
 import { DemoBanner } from '../components/DemoBanner'
 import { Badge, Button, Card, Field, Spinner, useToast } from '../components/ui'
 import { useAuth } from '../features/auth/AuthContext'
+import { ThemeToggle } from '../features/theme/ThemeContext'
 import { useMeta } from '../hooks/useMeta'
 import { describeApiError } from '../services/api'
 import { appRoleFor } from '../types/auth'
@@ -71,8 +72,11 @@ export default function LoginPage() {
         <p className="text-xs text-slate-400">Musanze District, Rwanda · Prototype build</p>
       </section>
 
-      <section className="flex items-center justify-center px-4 py-10 sm:px-8">
-        <div className="w-full max-w-md space-y-5">
+      <section className="relative flex items-center justify-center px-4 py-10 sm:px-8">
+        <div className="absolute right-4 top-4 sm:right-8 sm:top-6">
+          <ThemeToggle />
+        </div>
+        <div className="animate-page-in w-full max-w-md space-y-5">
           <div className="lg:hidden">
             <AppLogo />
           </div>

@@ -42,7 +42,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-4 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg sm:bottom-6 sm:right-6"
+          className="animate-toast-in fixed bottom-20 right-4 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-lg sm:bottom-6 sm:right-6"
         >
           {toast.tone === 'success' ? (
             <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-brand-green" aria-hidden="true" />

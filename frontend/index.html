@@ -7,7 +7,30 @@
       name="description"
       content="SchoolMove Intelligence — school transportation management and student safety platform."
     />
+    <meta name="theme-color" content="#f8fafc" />
     <title>SchoolMove Intelligence</title>
+    <script>
+      // Apply the saved theme before first paint so there is no light flash.
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('schoolmove.theme')
+          var theme =
+            stored === 'light' || stored === 'dark'
+              ? stored
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          var root = document.documentElement
+          root.dataset.theme = theme
+          root.classList.toggle('dark', theme === 'dark')
+          root.style.colorScheme = theme
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#080f1a' : '#f8fafc')
+        } catch (error) {
+          /* Storage can be blocked; the React provider will fall back to the OS theme. */
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

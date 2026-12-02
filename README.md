@@ -261,6 +261,16 @@ curl http://127.0.0.1:8000/api/trips/1/track -H "Authorization: Bearer $TOKEN"
 
 `source` must be `device`, `simulation` or `manual` (defaults to `manual` for API writes). `trip_id` is optional but must belong to the selected bus (HTTP 422), coordinates are range-checked, accuracy cannot be negative, and future `recorded_at` values beyond 5 minutes are rejected. Admins see all positions; drivers see and write positions only for buses assigned to them or their trips; guardians read only positions for buses linked to their children's active assignments. Authenticated device ingestion (`POST /api/devices/gps`) remains deferred to the hardware phase.
 
+## Interface theme and motion
+
+The interface ships with a light/dark theme switch and a shared motion system.
+
+- **Where the switch lives:** administrator sidebar and header, driver/parent mobile header, login screen and the public foundation page. It is an accessible `role="switch"` control with `aria-checked`, a visible focus ring and keyboard support.
+- **Preference and first paint:** the choice is saved under `schoolmove.theme` in `localStorage`. An inline script in `frontend/index.html` applies it before React renders, so a saved dark theme never flashes light. With no saved choice the app follows `prefers-color-scheme`.
+- **Design tokens:** `frontend/src/index.css` defines the light palette on `:root` and overrides the same tokens under `[data-theme="dark"]`, including surfaces, borders, text, shadows and Leaflet map controls. Existing utility classes are bridged so every screen adopts the theme consistently.
+- **Motion:** page transitions on route change, a sliding theme knob, a cross-fade while switching themes, animated navigation drawer and toast, hover/active feedback on buttons and nav items, and a moving active-tab indicator. All motion collapses to near-zero duration under `prefers-reduced-motion: reduce`.
+- **Tests:** `frontend/src/features/theme/ThemeContext.test.tsx` covers toggling, accessibility state, persistence and restoring a stored dark preference.
+
 ---
 
 ## Tests

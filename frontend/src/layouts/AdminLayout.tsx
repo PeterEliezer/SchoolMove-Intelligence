@@ -7,6 +7,7 @@ import { Badge, buttonClasses } from '../components/ui'
 import { useToast } from '../components/ui'
 import { adminNavGroups, adminNavItems } from '../config/navigation'
 import { useAuth } from '../features/auth/AuthContext'
+import { ThemeToggle } from '../features/theme/ThemeContext'
 
 export function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -36,7 +37,7 @@ export function AdminLayout() {
                   end={item.end}
                   onClick={() => setMenuOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                    `group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.98] ${
                       isActive
                         ? 'bg-teal/10 text-teal'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-navy'
@@ -64,10 +65,14 @@ export function AdminLayout() {
           <Badge tone="teal">ADMIN WORKSPACE</Badge>
         </div>
         <div className="mt-6 flex-1 overflow-y-auto">{navList}</div>
+        <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-canvas px-3 py-2">
+          <span className="text-xs font-semibold text-slate-500">Appearance</span>
+          <ThemeToggle />
+        </div>
         <button
           type="button"
           onClick={handleSignOut}
-          className={`${buttonClasses('ghost', 'sm')} mt-4 w-full justify-start`}
+          className={`${buttonClasses('ghost', 'sm')} mt-2 w-full justify-start`}
         >
           <LogOut size={15} aria-hidden="true" /> Sign out
         </button>
@@ -78,10 +83,10 @@ export function AdminLayout() {
           <button
             type="button"
             aria-label="Close navigation"
-            className="absolute inset-0 bg-navy/40"
+            className="animate-fade-in absolute inset-0 bg-navy/40"
             onClick={() => setMenuOpen(false)}
           />
-          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-slate-200 bg-white px-4 py-5">
+          <aside className="animate-drawer-in relative flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto border-r border-slate-200 bg-white px-4 py-5">
             <div className="flex items-start justify-between gap-2">
               <AppLogo compact />
               <button
@@ -94,6 +99,10 @@ export function AdminLayout() {
               </button>
             </div>
             <div className="mt-6 flex-1">{navList}</div>
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-canvas px-3 py-2">
+              <span className="text-xs font-semibold text-slate-500">Appearance</span>
+              <ThemeToggle />
+            </div>
             <button type="button" onClick={handleSignOut} className={buttonClasses('secondary', 'sm')}>
               <LogOut size={15} aria-hidden="true" /> Sign out
             </button>
@@ -117,13 +126,20 @@ export function AdminLayout() {
             </p>
             <h1 className="truncate text-base font-bold">{currentTitle}</h1>
           </div>
-          <span className="max-w-32 truncate text-xs text-slate-500">{user?.username}</span>
-          <Badge tone="teal">SIGNED IN</Badge>
+          <span className="hidden max-w-32 truncate text-xs text-slate-500 sm:inline">
+            {user?.username}
+          </span>
+          <span className="hidden sm:inline-flex">
+            <Badge tone="teal">SIGNED IN</Badge>
+          </span>
+          <ThemeToggle />
         </header>
 
         <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
           <DemoBanner context="Administrator workspace shell" />
-          <Outlet />
+          <div key={location.pathname} className="animate-page-in space-y-5">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

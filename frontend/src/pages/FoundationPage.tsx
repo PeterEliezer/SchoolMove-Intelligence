@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { buttonClasses } from '../components/ui'
+import { ThemeToggle } from '../features/theme/ThemeContext'
 import { API_BASE_URL, describeApiError, getHealth } from '../services/api'
 import type { HealthResponse } from '../types/health'
 
@@ -61,13 +62,18 @@ export default function FoundationPage() {
               <p className="text-xs text-slate-500">Every journey. Every student. Accounted for.</p>
             </div>
           </div>
-          <Link to="/login" className={buttonClasses('secondary', 'sm')}>
-            Sign in to workspace <ArrowRight size={14} aria-hidden="true" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link to="/login" className={buttonClasses('secondary', 'sm')}>
+              <span className="hidden sm:inline">Sign in to workspace</span>
+              <span className="sm:hidden">Sign in</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-8 sm:py-10">
+      <main className="animate-page-in mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-8 sm:py-10">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>

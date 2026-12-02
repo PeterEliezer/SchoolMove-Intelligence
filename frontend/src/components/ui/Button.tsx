@@ -5,7 +5,7 @@ type Size = 'sm' | 'md'
 
 export function buttonClasses(variant: Variant = 'primary', size: Size = 'md'): string {
   const base =
-    'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 disabled:cursor-not-allowed disabled:opacity-60'
+    'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal/50 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100'
   const variants: Record<Variant, string> = {
     primary: 'bg-navy text-white hover:bg-navy/90',
     secondary: 'border border-slate-300 bg-white text-navy hover:bg-slate-50',
