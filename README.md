@@ -753,7 +753,7 @@ SchoolMove_Intelligence/
 
 **Files modified**
 - Backend: `app/api/boarding.py` and `app/api/trips.py` (event hooks), `app/api/router.py`, `app/api/meta.py`, `app/core/version.py`, `app/tests/test_meta.py`, `scripts/seed_demo_data.py`.
-- Frontend: `src/App.tsx`, `src/config/navigation.ts` (module keys unchanged), the new design-system components under `src/components/design/`, and `src/index.css`.
+- Frontend: `src/App.tsx`, the new design-system components under `src/components/design/`, `src/index.css`, the administrator overview and the guardian home screen.
 
 **Functionality implemented**
 - `GET /api/notifications` with `notification_type`, `student_id`, `trip_id`, `unread`, `limit` and `offset` filters plus a total/unread count; `GET /api/notifications/{id}` for details.
