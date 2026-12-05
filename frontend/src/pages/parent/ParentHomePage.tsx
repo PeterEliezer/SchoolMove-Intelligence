@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, BusFront, MapPinned, Users } from 'lucide-react'
+import { Bell, MapPinned, Users } from 'lucide-react'
 import { DemoBanner } from '../../components/DemoBanner'
 import {
   Badge,
@@ -11,12 +11,16 @@ import {
   Spinner,
 } from '../../components/ui'
 import { describePeopleError, listStudents } from '../../services/people'
+import { listNotifications } from '../../services/notifications'
 import type { Student } from '../../types/people'
+import type { AppNotification } from '../../types/notifications'
 
 export default function ParentHomePage() {
   const [children, setChildren] = useState<Student[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [latestAlert, setLatestAlert] = useState<AppNotification | null>(null)
+  const [unread, setUnread] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -29,6 +33,22 @@ export default function ParentHomePage() {
       })
       .finally(() => {
         if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    listNotifications({ limit: 1 })
+      .then((data) => {
+        if (!active) return
+        setLatestAlert(data.items[0] ?? null)
+        setUnread(data.unread)
+      })
+      .catch(() => {
+        // The home screen still works without the supplementary alert card.
       })
     return () => {
       active = false
@@ -76,18 +96,35 @@ export default function ParentHomePage() {
       </Card>
 
       <Card className="p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BusFront size={18} className="text-teal" aria-hidden="true" />
-            <h2 className="text-sm font-semibold">Transport status</h2>
+            <Bell size={18} className="text-teal" aria-hidden="true" />
+            <h2 className="text-sm font-semibold">Latest alert</h2>
           </div>
-          <Badge tone="amber">UNAVAILABLE</Badge>
+          <Badge tone={unread > 0 ? 'amber' : 'green'}>
+            {unread > 0 ? `${unread} UNREAD` : 'ALL READ'}
+          </Badge>
         </div>
-        <p className="mt-3 text-xs leading-relaxed text-slate-600">
-          Statuses such as <strong>Awaiting pickup</strong>, <strong>Boarded</strong>,{' '}
-          <strong>On the bus</strong> and <strong>Exited</strong> will be derived from real boarding
-          and exiting records in Phase 9 — never from hardcoded text.
-        </p>
+        {latestAlert ? (
+          <>
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">{latestAlert.message}</p>
+            <p className="mt-2 text-[11px] text-slate-500">
+              {latestAlert.student.first_name} {latestAlert.student.last_name} ·{' '}
+              {new Date(latestAlert.created_at).toLocaleString()}
+            </p>
+          </>
+        ) : (
+          <p className="mt-3 text-xs leading-relaxed text-slate-600">
+            Boarding, trip and safety updates will appear here as soon as they are recorded.
+            Delivery is simulated in-app while no SMS or push provider is connected.
+          </p>
+        )}
+        <Link
+          to="/parent/notifications"
+          className={`${buttonClasses('secondary', 'sm')} mt-3`}
+        >
+          <Bell size={14} aria-hidden="true" /> Open alerts
+        </Link>
       </Card>
 
       <div className="grid grid-cols-2 gap-3">

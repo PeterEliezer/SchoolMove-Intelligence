@@ -10,7 +10,7 @@ from app.api.trip_access import get_visible_trip, require_trip_reader, trip_quer
 from app.core.dependencies import require_roles
 from app.database.session import get_db
 from app.models.bus import Bus
-from app.models.common import TripStatus, TripType, UserRole, utcnow
+from app.models.common import NotificationType, TripStatus, TripType, UserRole, utcnow
 from app.models.driver import Driver
 from app.models.route import Route
 from app.models.trip import Trip
@@ -22,6 +22,7 @@ from app.schemas.trips import (
     TripUpdate,
 )
 from app.services.trips import trip_to_response
+from app.services.notifications import notify_trip_status
 
 router = APIRouter(prefix="/trips", tags=["trips"])
 
@@ -233,7 +234,9 @@ def start_trip(
     trip.status = TripStatus.ACTIVE
     trip.actual_start = utcnow()
     trip.actual_end = None
-    return _commit_trip(db, trip)
+    response = _commit_trip(db, trip)
+    notify_trip_status(db, trip, NotificationType.TRIP_STARTED, "has started")
+    return response
 
 
 @router.post("/{trip_id}/complete", response_model=TripResponse, summary="Complete a trip")
@@ -247,7 +250,9 @@ def complete_trip(
         raise HTTPException(status_code=409, detail="Only an active trip can be completed")
     trip.status = TripStatus.COMPLETED
     trip.actual_end = utcnow()
-    return _commit_trip(db, trip)
+    response = _commit_trip(db, trip)
+    notify_trip_status(db, trip, NotificationType.TRIP_COMPLETED, "has been completed")
+    return response
 
 
 @router.post("/{trip_id}/cancel", response_model=TripResponse, summary="Cancel a trip")
@@ -276,4 +281,6 @@ def delay_trip(
     if trip.status is not TripStatus.SCHEDULED:
         raise HTTPException(status_code=409, detail="Only a scheduled trip can be delayed")
     trip.status = TripStatus.DELAYED
-    return _commit_trip(db, trip)
+    response = _commit_trip(db, trip)
+    notify_trip_status(db, trip, NotificationType.DELAY, "has been delayed")
+    return response

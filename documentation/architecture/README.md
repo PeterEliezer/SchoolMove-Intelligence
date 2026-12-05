@@ -1,4 +1,4 @@
-# Architecture (Phases 1–10)
+# Architecture (Phases 1—12)
 
 ## One system, one database
 
@@ -161,6 +161,42 @@ Driver API writes ─────┘           │
 - The admin **Live fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and show a **DEMO MODE** notice while `hardware_connected` is false.
 - No schema migration was needed: the `gps_positions` model, coordinate checks, source enum and indexes already existed in the Phase 1 schema.
 - Authenticated device ingestion (`POST /api/devices/gps`) is deliberately deferred. When added in the hardware phase it should call the same validation/storage path rather than introducing a second GPS pipeline.
+
+## Phase 11 guardian notifications
+
+```
+Boarding / trip lifecycle / incidents / inspections
+        |  service hooks (same DB session)
+        v
+app/services/notifications.py --> notifications table --> /api/notifications
+        ^                                              |
+   Admin compose form                          Guardian Alerts tab
+```
+
+- `app/services/notifications.py` is the single fan-out point. It resolves guardians through `StudentGuardian` and, for trip-wide events, through active `StudentTransportAssignment` rows matching the trip's route and bus. Every generated row is stored with `delivery_status=simulated` because no external provider exists.
+- Hooks in `app/api/boarding.py`, `app/api/trips.py`, `app/api/incidents.py` and `app/api/inspections.py` create notifications after the primary write commits, so a notification failure cannot roll back a safety record.
+- `app/api/notification_access.py` enforces the inbox boundary: admins read all rows, guardians read only rows addressed to their guardian profile, and drivers are denied. `PATCH` only changes `read_at`; message content is immutable.
+- `app/services/notification_responses.py` flattens guardian, student and trip summaries so the client never needs follow-up requests.
+- The administrator Notifications screen and the guardian Alerts screen share `src/services/notifications.ts`; the UI uses the new `MetricCard`, `SectionHeading` and `StatusPill` design components and labels delivery as simulated.
+- No schema migration was needed: the `notifications` model, guardian/student/trip foreign keys and the guardian/created index already existed in the Phase 1 schema.
+
+## Phase 12 safety incidents and inspections
+
+```
+Admin Safety centre ────────┐
+Driver Safety tab ──────────┼──> /api/incidents ───────────> incidents ──────> SQLite
+Guardian read (scoped) ─────┘             │
+                                          └──> notification fan-out
+Driver / Admin ─────────────────> /api/trips/{id}/inspection ──> bus_inspections
+                                          └──> discrepancy fan-out
+```
+
+- `app/api/incident_access.py` composes the scoping helpers from people, fleet and trips: admins see/triage everything; drivers see incidents tied to their profile, own trips or assigned buses and may report only against their own trip or an actively assigned bus; guardians see incidents tied to their children and cannot write.
+- `app/api/incidents.py` resolves an optional trip/bus pair, derives the bus and driver from the trip, validates references and stores `reported_at` server-side. Triage is administrator-only and limited to `status` and `description`.
+- `app/api/inspection_access.py` limits inspections to administrators and the trip's assigned driver. `app/api/inspections.py` enforces the completed-trip requirement and one-inspection-per-trip rule, derives `driver_id` from the trip and notifies guardians on a discrepancy.
+- `app/services/incident_responses.py` and `app/services/inspection_responses.py` flatten the related route/bus/driver summaries.
+- The administrator Safety centre, driver Safety tab and inspection checklist share `src/services/incidents.ts` and `src/services/inspections.ts`. KPI tiles use the shared design components and the driver page only shows completed trips owned by that driver.
+- No schema migration was needed: the `incidents` and `bus_inspections` models, foreign keys and the unique inspection-per-trip constraint already existed in the Phase 1 schema.
 
 ## Data integrity decisions
 

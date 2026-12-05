@@ -58,6 +58,20 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | POST | `/api/trips/{id}/complete` | admin or assigned driver | Complete an active trip |
 | POST | `/api/trips/{id}/delay` | admin or assigned driver | Mark a scheduled trip delayed |
 | POST | `/api/trips/{id}/cancel` | admin or assigned driver | Cancel a scheduled/delayed trip |
+| GET | `/api/incidents` | admin, driver or guardian | Paginated incident log (`q`, `incident_type`, `status`, `trip_id`, `bus_id`, `driver_id`, `limit`, `offset`), scoped by role |
+| POST | `/api/incidents` | admin or appropriate driver | Report an incident against a trip, a bus, or neither |
+| GET | `/api/incidents/{id}` | admin, driver or guardian | Incident details (scoped by role) |
+| PATCH | `/api/incidents/{id}` | admin | Triage status and description |
+| GET | `/api/inspections` | admin or driver | Paginated inspections (`trip_id`, `driver_id`, `discrepancy_reported`, `limit`, `offset`), scoped by role |
+| GET | `/api/inspections/{id}` | admin or driver | Inspection details (scoped by role) |
+| PATCH | `/api/inspections/{id}` | admin or assigned driver | Correct an inspection |
+| GET | `/api/trips/{id}/inspection` | admin or assigned driver | End-of-trip inspection for a trip |
+| POST | `/api/trips/{id}/inspection` | admin or assigned driver | Record an inspection after the trip is completed |
+| GET | `/api/notifications` | admin or guardian | Notification log/inbox (`notification_type`, `student_id`, `trip_id`, `unread`, `limit`, `offset`), scoped by role |
+| POST | `/api/notifications` | admin | Message every guardian linked to a student |
+| POST | `/api/notifications/read-all` | admin or guardian | Mark every visible notification read |
+| GET | `/api/notifications/{id}` | admin or guardian | Notification details (scoped by role) |
+| PATCH | `/api/notifications/{id}` | admin or guardian | Mark a notification read or unread |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -92,7 +106,7 @@ Example health response:
   "status": "ok",
   "app": "SchoolMove Intelligence API",
   "version": "0.1.0",
-  "phase": 10,
+  "phase": 12,
   "timestamp": "2026-12-02T12:00:00.000000Z",
   "database": {
     "status": "ok",
@@ -145,11 +159,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, fingerprint and boarding reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, plus GPS positions for assigned buses/trips; no people, assignment, fingerprint or driver-list access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata and boarding events, and buses/routes/trips/GPS positions used by those children; no driver records (403) |
+| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, fingerprint, boarding, GPS, notification, incident and inspection reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, GPS positions for assigned buses/trips, own incidents and inspections; no people, assignment, fingerprint, driver-list or notification-inbox access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata, boarding events, buses/routes/trips/GPS positions used by those children, plus their own notification inbox and linked-child incidents; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS lists. A driver receives HTTP 403 for people, assignment, fingerprint and driver-list endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint and boarding-event writes require the `admin` role or, for boarding events, the trip's assigned driver; GPS writes require the `admin` role or the driver assigned to the selected bus/trip.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, fingerprint, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip.
 
 ## Students and guardians (Phase 4)
 
@@ -360,10 +374,84 @@ History responses use `{ items, total, limit, offset }` and are ordered newest f
 
 Authenticated hardware ingestion at `POST /api/devices/gps` is **not implemented yet** and remains part of the hardware phase. Until then, no position is live hardware data unless its `source` says `device`; the UI labels simulations as **DEMO MODE**.
 
+## Guardian notifications (Phase 11)
+
+Notifications are created automatically for boarding/exiting events, trip start/complete/delay, incident reports and inspection discrepancies, or manually by an administrator:
+
+```http
+POST /api/notifications
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{
+  "student_id": 1,
+  "notification_type": "delay",
+  "message": "The morning bus is running ten minutes late.",
+  "trip_id": 1
+}
+```
+
+The response is a list containing one row per guardian linked to the student (422 when no guardian is linked or a reference is missing). Each row contains the message, `notification_type`, `delivery_status`, `created_at`, `read_at` and nested guardian/student/trip summaries.
+
+```http
+GET /api/notifications?unread=true
+GET /api/notifications/1
+PATCH /api/notifications/1   { "read": true }
+POST /api/notifications/read-all
+```
+
+Generated rows always store `delivery_status=simulated` because no SMS, e-mail or push provider is connected; the UI states this explicitly. Administrators see all rows and guardians see only their own inbox; drivers receive 403. Guardians may only change their own read state, while administrators can read the full delivery log.
+
+## Safety incidents and inspections (Phase 12)
+
+Report an incident against a trip, a bus, or neither:
+
+```http
+POST /api/incidents
+Authorization: Bearer <admin_or_driver_token>
+Content-Type: application/json
+
+{
+  "trip_id": 1,
+  "bus_id": 1,
+  "incident_type": "vehicle_breakdown",
+  "description": "Hydraulic pressure loss near the school gate.",
+  "latitude": -1.5,
+  "longitude": 29.6
+}
+```
+
+`incident_type` is one of `vehicle_breakdown`, `delayed_trip`, `accident`, `route_deviation`, `student_safety_concern`, `hardware_failure` or `other`; new rows start `open`. A supplied trip or bus must exist (422), and a bus supplied with a trip must belong to that trip (422). Drivers may report only against their own trip or an actively assigned bus; guardians may read incidents linked to their children but cannot report or triage. Reporting fan-outs simulated guardian notifications.
+
+```http
+GET /api/incidents?status=open&incident_type=vehicle_breakdown&trip_id=1
+GET /api/incidents/1
+PATCH /api/incidents/1   { "status": "investigating", "description": "Mechanic dispatched." }
+```
+
+List responses use `{ items, total, limit, offset }`; triage is administrator-only and accepts `status` (`open`, `investigating`, `resolved`, `closed`) and `description`.
+
+After completing a trip, the assigned driver or an administrator records the inspection:
+
+```http
+POST /api/trips/1/inspection
+Authorization: Bearer <admin_or_assigned_driver_token>
+Content-Type: application/json
+
+{
+  "passenger_reconciled": true,
+  "bus_physically_inspected": true,
+  "discrepancy_reported": false,
+  "notes": "Bus checked front to back."
+}
+```
+
+The trip must be `completed` (409) and can have only one inspection (409). `GET /api/trips/1/inspection` returns 404 before it is recorded. `GET /api/inspections` supports `trip_id`, `driver_id` and `discrepancy_reported` filters; `PATCH /api/inspections/{id}` lets the assigned driver or an administrator correct the flags/notes. A reported discrepancy generates simulated guardian notifications for the trip's route and bus.
+
 ## Planned in later phases (not implemented)
 
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
-- `/api/incidents`, `/api/notifications`, `/api/reports/*`
+- `/api/reports/*`
 - refresh tokens, logout/revocation and password reset
 
 Future endpoints will use the same role-based dependencies and device credentials. Sensitive student data must never be exposed to unauthorized roles.

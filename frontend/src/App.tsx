@@ -10,11 +10,14 @@ import AdminFingerprintPage from './pages/admin/AdminFingerprintPage'
 import AdminFleetPage from './pages/admin/AdminFleetPage'
 import AdminGuardiansPage from './pages/admin/AdminGuardiansPage'
 import AdminLiveMapPage from './pages/admin/AdminLiveMapPage'
+import AdminNotificationsPage from './pages/admin/AdminNotificationsPage'
 import AdminOverviewPage from './pages/admin/AdminOverviewPage'
 import AdminRoutesPage from './pages/admin/AdminRoutesPage'
+import AdminSafetyPage from './pages/admin/AdminSafetyPage'
 import AdminStudentsPage from './pages/admin/AdminStudentsPage'
 import AdminTripsPage from './pages/admin/AdminTripsPage'
 import DriverHomePage from './pages/driver/DriverHomePage'
+import DriverIncidentsPage from './pages/driver/DriverIncidentsPage'
 import DriverPassengersPage from './pages/driver/DriverPassengersPage'
 import DriverTripPage from './pages/driver/DriverTripPage'
 import FoundationPage from './pages/FoundationPage'
@@ -23,6 +26,7 @@ import ModulePlaceholderPage from './pages/ModulePlaceholderPage'
 import ParentBusMapPage from './pages/parent/ParentBusMapPage'
 import ParentChildrenPage from './pages/parent/ParentChildrenPage'
 import ParentHomePage from './pages/parent/ParentHomePage'
+import ParentNotificationsPage from './pages/parent/ParentNotificationsPage'
 
 export default function App() {
   return (
@@ -49,6 +53,8 @@ export default function App() {
         <Route path="trips" element={<AdminTripsPage />} />
         <Route path="boarding" element={<AdminBoardingPage />} />
         <Route path="live-map" element={<AdminLiveMapPage />} />
+        <Route path="safety" element={<AdminSafetyPage />} />
+        <Route path="notifications" element={<AdminNotificationsPage />} />
         {adminNavItems
           .filter(
             (item) =>
@@ -62,7 +68,9 @@ export default function App() {
               item.to !== '/admin/assignments' &&
               item.to !== '/admin/trips' &&
               item.to !== '/admin/boarding' &&
-              item.to !== '/admin/live-map',
+              item.to !== '/admin/live-map' &&
+              item.to !== '/admin/safety' &&
+              item.to !== '/admin/notifications',
           )
           .map((item) => (
             <Route
@@ -90,8 +98,15 @@ export default function App() {
         <Route index element={<DriverHomePage />} />
         <Route path="trip" element={<DriverTripPage />} />
         <Route path="passengers" element={<DriverPassengersPage />} />
+        <Route path="incidents" element={<DriverIncidentsPage />} />
         {driverTabs
-          .filter((tab) => tab.to !== '/driver' && tab.to !== '/driver/trip' && tab.to !== '/driver/passengers')
+          .filter(
+            (tab) =>
+              tab.to !== '/driver' &&
+              tab.to !== '/driver/trip' &&
+              tab.to !== '/driver/passengers' &&
+              tab.to !== '/driver/incidents',
+          )
           .map((tab) => (
             <Route
               key={tab.to}
@@ -118,10 +133,14 @@ export default function App() {
         <Route index element={<ParentHomePage />} />
         <Route path="children" element={<ParentChildrenPage />} />
         <Route path="map" element={<ParentBusMapPage />} />
+        <Route path="notifications" element={<ParentNotificationsPage />} />
         {parentTabs
           .filter(
             (tab) =>
-              tab.to !== '/parent' && tab.to !== '/parent/children' && tab.to !== '/parent/map',
+              tab.to !== '/parent' &&
+              tab.to !== '/parent/children' &&
+              tab.to !== '/parent/map' &&
+              tab.to !== '/parent/notifications',
           )
           .map((tab) => (
             <Route

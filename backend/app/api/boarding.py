@@ -44,6 +44,7 @@ from app.schemas.boarding import (
     PassengerManifestResponse,
 )
 from app.services.boarding import event_to_response, manifest_entry_to_response
+from app.services.notifications import notify_boarding_event
 from app.services.trips import trip_to_response
 
 router = APIRouter(tags=["boarding"])
@@ -187,6 +188,7 @@ def _record_event(
             detail="A conflicting boarding or exiting record already exists",
         ) from exc
     db.refresh(event)
+    notify_boarding_event(db, event)
     return event_to_response(event)
 
 
