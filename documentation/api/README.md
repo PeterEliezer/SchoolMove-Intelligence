@@ -72,6 +72,11 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | POST | `/api/notifications/read-all` | admin or guardian | Mark every visible notification read |
 | GET | `/api/notifications/{id}` | admin or guardian | Notification details (scoped by role) |
 | PATCH | `/api/notifications/{id}` | admin or guardian | Mark a notification read or unread |
+| GET | `/api/reports/overview` | admin | School-wide totals, trip status, incident breakdown and attendance summary (`since`, `until`) |
+| GET | `/api/reports/trips` | admin, driver or guardian | Paginated trip history (`status`, `route_id`, `bus_id`, `driver_id`, `since`, `until`, `limit`, `offset`), scoped by role |
+| GET | `/api/reports/incidents` | admin | Incident totals and type/status breakdowns (`since`, `until`) |
+| GET | `/api/reports/attendance` | admin | Per-student boarding/exiting activity (`route_id`, `bus_id`, `since`, `until`, `limit`, `offset`) |
+| GET | `/api/reports/children` | guardian | Per-child journey history with boarding state (`since`, `until`, `limit`) |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -163,7 +168,7 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 | `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, GPS positions for assigned buses/trips, own incidents and inspections; no people, assignment, fingerprint, driver-list or notification-inbox access (403) |
 | `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata, boarding events, buses/routes/trips/GPS positions used by those children, plus their own notification inbox and linked-child incidents; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, fingerprint, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, fingerprint, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip. Reports are read-only: school-wide overview/attendance/incident reports are administrator-only, trip history follows the normal trip reader scope, and child history is guardian-only.
 
 ## Students and guardians (Phase 4)
 
@@ -448,10 +453,29 @@ Content-Type: application/json
 
 The trip must be `completed` (409) and can have only one inspection (409). `GET /api/trips/1/inspection` returns 404 before it is recorded. `GET /api/inspections` supports `trip_id`, `driver_id` and `discrepancy_reported` filters; `PATCH /api/inspections/{id}` lets the assigned driver or an administrator correct the flags/notes. A reported discrepancy generates simulated guardian notifications for the trip's route and bus.
 
+## Operational reports and history (Phase 13)
+
+All report endpoints accept inclusive `since`/`until` calendar dates and return HTTP 422 when `since` is later than `until`. Reports never write data; they are projections over trips, boarding events, incidents, inspections and transport assignments. Numeric `limit` values are capped at 100.
+
+```http
+GET /api/reports/overview?since=2026-12-01&until=2026-12-07   (admin)
+GET /api/reports/trips?status=completed&route_id=1&limit=20  (admin, driver or guardian)
+GET /api/reports/incidents?since=2026-12-01                  (admin)
+GET /api/reports/attendance?bus_id=1                         (admin)
+GET /api/reports/children?limit=20                           (guardian)
+```
+
+- `overview` returns record `totals`, `trips_by_status`, `incidents_by_type`, `incidents_by_status` and an `attendance` block with boarding/exiting counts, completed trips, trips with/missing inspections and inspections with a discrepancy.
+- `trips` returns `{ items, total, limit, offset }`. Each item includes route/bus/driver labels, status, scheduled/actual times, `expected_passengers`, valid non-void `boarded`/`exited` counts and inspection state. It reuses the normal trip reader scope: admins see all, drivers see their own trips and guardians see trips for their children's routes and buses.
+- `incidents` returns `total`, the four status counts and `by_type`/`by_status` dictionaries.
+- `attendance` groups valid events by student and returns the student summary, distinct trip count, boarding/exiting counts and last event time, ordered by boarding activity.
+- `children` returns one entry per linked child with `trips` and recent journey items; each item carries boarding/exiting timestamps and a `pending`/`boarded`/`exited` state.
+- **Expected passengers and child history use current active assignments**, not a historical snapshot. Later assignment changes can therefore change the reported count for past trips.
+- `overview`, `incidents` and `attendance` are administrator-only (403 for drivers/guardians); `trips` requires an authenticated trip reader; `children` is guardian-only.
+
 ## Planned in later phases (not implemented)
 
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
-- `/api/reports/*`
 - refresh tokens, logout/revocation and password reset
 
 Future endpoints will use the same role-based dependencies and device credentials. Sensitive student data must never be exposed to unauthorized roles.

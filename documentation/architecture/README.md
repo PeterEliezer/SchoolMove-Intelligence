@@ -1,4 +1,4 @@
-# Architecture (Phases 1—12)
+# Architecture (Phases 1-13)
 
 ## One system, one database
 
@@ -197,6 +197,24 @@ Driver / Admin ─────────────────> /api/trips/{
 - `app/services/incident_responses.py` and `app/services/inspection_responses.py` flatten the related route/bus/driver summaries.
 - The administrator Safety centre, driver Safety tab and inspection checklist share `src/services/incidents.ts` and `src/services/inspections.ts`. KPI tiles use the shared design components and the driver page only shows completed trips owned by that driver.
 - No schema migration was needed: the `incidents` and `bus_inspections` models, foreign keys and the unique inspection-per-trip constraint already existed in the Phase 1 schema.
+
+## Phase 13 operational reports
+
+```
+Admin Reports ──> /api/reports/overview
+              ──> /api/reports/trips ─────┐
+              ──> /api/reports/incidents  ├──> read-only SQL projections ──> SQLite
+              ──> /api/reports/attendance ┘
+Driver History ─> /api/reports/trips (trip_query_for scope)
+Guardian History> /api/reports/children (active assignments for linked children)
+```
+
+- `app/api/reports.py` contains only read queries. It reuses `require_trip_reader`/`trip_query_for` for trip history, `guardian_profile_for` for the guardian's linked children and `require_roles(UserRole.ADMIN)` for school-wide aggregates.
+- Date filters are inclusive calendar dates converted to a half-open datetime range (`start <= timestamp < end`), with a 422 guard when `since > until`.
+- Trip history batches event and assignment lookups for the page of trips instead of querying per row: `_event_totals` groups valid non-void events by trip/type, and `_expected_passengers` counts active assignments matching each trip's route, bus and date.
+- Overview combines independent aggregate queries for record totals, status/type buckets, event counts and inspection coverage. Attendance groups valid events by student; guardian history groups journeys per linked child and derives `pending`/`boarded`/`exited` from event presence.
+- The frontend **Reports** screen calls four endpoints in parallel and re-fetches when the date range changes; driver and guardian **History** screens use the trip/children feeds. All KPI and list components use the shared design system.
+- Reports add no tables or migrations. The deliberate approximation is documented in the UI and API docs: expected passengers and child history use **current active assignments**, not a historical snapshot.
 
 ## Data integrity decisions
 

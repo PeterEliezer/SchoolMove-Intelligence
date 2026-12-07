@@ -32,7 +32,7 @@ MODULES: list[ModuleInfo] = [
     ModuleInfo(key="driver", name="Driver application", phase=12, status="available"),
     ModuleInfo(key="safety", name="Safety center", phase=12, status="available"),
     ModuleInfo(key="notifications", name="Notifications", phase=11, status="available"),
-    ModuleInfo(key="reports", name="Reports", phase=13),
+    ModuleInfo(key="reports", name="Reports", phase=13, status="available"),
     ModuleInfo(key="hardware", name="Hardware integration", phase=14),
 ]
 

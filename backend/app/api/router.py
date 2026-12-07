@@ -15,6 +15,7 @@ from app.api.incidents import router as incidents_router
 from app.api.inspections import router as inspections_router
 from app.api.meta import router as meta_router
 from app.api.notifications import router as notifications_router
+from app.api.reports import router as reports_router
 from app.api.routes import router as routes_router, stops_router
 from app.api.students import router as students_router
 from app.api.trips import router as trips_router
@@ -34,6 +35,7 @@ router.include_router(gps_router)
 router.include_router(incidents_router)
 router.include_router(inspections_router)
 router.include_router(notifications_router)
+router.include_router(reports_router)
 router.include_router(buses_router)
 router.include_router(drivers_router)
 router.include_router(routes_router)

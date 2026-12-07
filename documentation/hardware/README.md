@@ -1,8 +1,8 @@
 # Hardware integration — status and plan
 
-## Current status (Phase 10)
+## Current status (Phase 13)
 
-**No hardware is connected.** The health endpoint always reports `hardware_connected: false`. No authenticated device endpoints exist yet.
+**No hardware is connected.** The health endpoint always reports `hardware_connected: false`. No authenticated device endpoints exist yet. The software phases through Phase 13 (authentication, people, fleet, trips, boarding, GPS display, notifications, safety and reports) are implemented; hardware integration is the remaining Phase 14 work.
 
 Fingerprint **enrolment metadata** can be recorded manually through `/api/fingerprint-enrollments` and the admin **Fingerprint** screen. This stores only a matched sensor template ID, device ID, status and timestamps — never an image or raw template. Boarding/exiting events can be verified against that metadata, but the AS608 match itself is still performed outside this prototype.
 

@@ -1,6 +1,6 @@
-﻿# Testing (Phases 1â€”12)
+﻿# Testing (Phases 1â€”13)
 
-Latest verified totals: **87 backend tests passed**, **62 frontend tests passed across 12 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **93 backend tests passed**, **66 frontend tests passed across 13 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 12 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding, GPS, notifications, safety, parent and driver available; reports and hardware remain planned).
+- `GET /api/meta` reports phase 13 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding, GPS, notifications, safety, reports, parent and driver available; hardware remains planned).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -61,6 +61,10 @@ npm run build
 - Notification inbox: guardian-only scoping, driver 403, unread filtering, per-row read/unread toggling, read-all counts and validation when a student has no guardian.
 - Incident lifecycle: report/triage/list/detail, guardian visibility, driver ownership checks, unknown/mismatched trip-bus validation and null-update rejection.
 - Inspection lifecycle: completed-trip requirement, one-per-trip conflict, assigned-driver ownership, discrepancy notification, filters, correction and null-notes rejection.
+- Report overview: record/status/type totals, boarding and inspection coverage, date filtering and administrator-only access.
+- Report trip history: role scoping for administrators, the assigned driver, another driver and a guardian, with expected/boarded/exited counts and inspection flags.
+- Report incidents and attendance: status/type breakdowns, per-student grouping and administrator-only denial.
+- Guardian child history: linked children, journey counts, boarding/exiting timestamps and `pending`/`boarded`/`exited` states, plus driver 403.
 - `alembic check` reports no schema drift.
 
 Tests override `get_db` with an isolated in-memory SQLite database, so the development `schoolmove.db` is never modified. A reusable `bearer_token` fixture supplies role-specific tokens.
@@ -69,9 +73,7 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 
 - Foundation screen renders connected and error states using a mocked health response.
 - Login screen submits credentials, opens the workspace for the returned role (`guardian` â†’ `/parent`), shows a clear 401 message, and displays the backend phase.
-- Role layouts render the administrator sidebar and driver/parent bottom navigation.
-- Backend-driven placeholder phase text is rendered from a mocked `/api/meta` response.
-- Route guard redirects to sign-in when no token is stored or when the token role does not match the workspace, and admin navigation reaches the real students screen instead of a placeholder.
+- Role layouts render the administrator sidebar and driver/parent bottom navigation, and administrator navigation reaches the real reports, live-map and students screens instead of placeholders.
 - Admin students screen creates students, confirms deletion in two steps, and links a guardian from an expanded row.
 - Admin guardians screen creates guardians and displays their linked students.
 - Parent children screen renders only the mocked scoped API result and shows an empty state when no children are linked.
@@ -88,6 +90,7 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Admin live map shows latest bus positions with source labels and the DEMO MODE/hardware-not-connected notice, and records a simulated position from the form.
 - Parent bus map shows guardian-scoped positions, source labels and an honest empty state when nothing has been reported.
 - Administrator safety centre triages an incident and audits inspections; the driver safety tab reports an incident and records an end-of-trip inspection from the checklist.
+- Administrator reports render trip/incident/attendance data and request 7/30-day presets; driver history shows trip KPIs and inspection backlog; guardian history shows each child's journeys and boarding state.
 - Guardian alerts show unread state, per-row read and mark-all-read; the administrator notification centre lists the simulated delivery log.
 - Admin overview and parent home use real API counts/lists rather than hardcoded values.
 - Vitest cleanup runs after each test to prevent jsdom DOM from leaking between cases.
@@ -96,4 +99,4 @@ Frontend tests mock the Axios layer; they verify UI behaviour and API contract u
 
 ## Not yet tested (later phases)
 
-GPS ingestion, latest-per-bus, trip tracks, notifications, incidents and inspections are now covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
+GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections and reports are now covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.

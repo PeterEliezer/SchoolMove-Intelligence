@@ -65,6 +65,69 @@ vi.mock('../services/gps', () => ({
   listGpsPositions: vi.fn(),
   recordGpsPosition: vi.fn(),
 }))
+vi.mock('../services/reports', () => ({
+  describeReportsError: vi.fn((error: unknown) => String(error)),
+  getAttendanceReport: vi.fn().mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 10,
+    offset: 0,
+    since: null,
+    until: null,
+  }),
+  getChildrenHistory: vi.fn().mockResolvedValue({
+    children: [],
+    since: null,
+    until: null,
+  }),
+  getIncidentReport: vi.fn().mockResolvedValue({
+    generated_at: '2026-12-07T08:00:00',
+    since: null,
+    until: null,
+    total: 0,
+    open: 0,
+    investigating: 0,
+    resolved: 0,
+    closed: 0,
+    by_type: {},
+    by_status: {},
+  }),
+  getReportOverview: vi.fn().mockResolvedValue({
+    generated_at: '2026-12-07T08:00:00',
+    since: null,
+    until: null,
+    totals: {
+      students: 0,
+      guardians: 0,
+      buses: 0,
+      drivers: 0,
+      routes: 0,
+      trips: 0,
+      notifications: 0,
+      incidents: 0,
+      inspections: 0,
+    },
+    trips_by_status: {},
+    incidents_by_type: {},
+    incidents_by_status: {},
+    attendance: {
+      boarding_events: 0,
+      exiting_events: 0,
+      completed_trips: 0,
+      trips_with_inspection: 0,
+      trips_missing_inspection: 0,
+      inspections_with_discrepancy: 0,
+    },
+  }),
+  getTripHistory: vi.fn().mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 15,
+    offset: 0,
+    since: null,
+    until: null,
+  }),
+}))
 vi.mock('../components/FleetMap', () => ({
   FleetMap: () => <div data-testid="fleet-map" />,
 }))
@@ -94,7 +157,7 @@ const meta: MetaResponse = {
     { key: 'trips', name: 'Trip management', phase: 7, status: 'available' },
     { key: 'boarding', name: 'Boarding and exiting', phase: 9, status: 'available' },
     { key: 'gps', name: 'GPS and live map', phase: 10, status: 'available' },
-    { key: 'reports', name: 'Reports', phase: 13, status: 'planned' },
+    { key: 'reports', name: 'Reports', phase: 13, status: 'available' },
   ],
 }
 
@@ -129,7 +192,7 @@ describe('Role layouts and guard', () => {
     vi.mocked(getMeta).mockResolvedValue(meta)
   })
 
-  it('shows the administrator sidebar and backend-driven placeholder phase', async () => {
+  it('opens the real reports screen instead of a placeholder', async () => {
     mockSession('admin')
     renderApp('/admin/reports')
 
@@ -137,8 +200,10 @@ describe('Role layouts and guard', () => {
       await screen.findByRole('navigation', { name: 'Administrator navigation' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Live fleet map' })).toBeInTheDocument()
-    expect(await screen.findByText('This module is not implemented yet')).toBeInTheDocument()
-    expect(await screen.findByText(/scheduled for Phase 13/)).toBeInTheDocument()
+    expect(
+      (await screen.findAllByRole('heading', { name: 'Reports' })).length,
+    ).toBeGreaterThan(0)
+    expect(await screen.findByText('Trip history')).toBeInTheDocument()
   })
 
   it('opens the real live fleet map instead of a placeholder', async () => {
