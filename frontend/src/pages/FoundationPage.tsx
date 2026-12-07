@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { buttonClasses } from '../components/ui'
+import { AppLogo } from '../components/AppLogo'
 import { ThemeToggle } from '../features/theme/ThemeContext'
 import { API_BASE_URL, describeApiError, getHealth } from '../services/api'
 import type { HealthResponse } from '../types/health'
@@ -52,15 +53,7 @@ export default function FoundationPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy text-white">
-              <ShieldCheck size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-bold tracking-tight sm:text-base">
-                SchoolMove Intelligence
-              </p>
-              <p className="text-xs text-slate-500">Every journey. Every student. Accounted for.</p>
-            </div>
+            <AppLogo />
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
