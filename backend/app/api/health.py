@@ -1,4 +1,4 @@
-"""Health endpoint: liveness plus an actual SQLite connection check."""
+"""Health endpoint: liveness plus an actual database connection check."""
 
 from datetime import datetime, timezone
 
@@ -16,15 +16,16 @@ logger = get_logger(__name__)
 
 
 def check_database(db: Session) -> DatabaseStatus:
+    backend = db.get_bind().dialect.name
     try:
         db.execute(text("SELECT 1"))
-        return DatabaseStatus(status="ok", backend="sqlite", detail="connection verified")
+        return DatabaseStatus(status="ok", backend=backend, detail="connection verified")
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("Database health check failed: %s", exc)
-        return DatabaseStatus(status="unavailable", backend="sqlite", detail=str(exc)[:200])
+        return DatabaseStatus(status="unavailable", backend=backend, detail=str(exc)[:200])
 
 
-@router.get("/health", response_model=HealthResponse, summary="API and SQLite health check")
+@router.get("/health", response_model=HealthResponse, summary="API and database health check")
 def health(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),

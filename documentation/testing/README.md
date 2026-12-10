@@ -97,6 +97,15 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 
 Frontend tests mock the Axios layer; they verify UI behaviour and API contract usage, not a live backend round trip. Leaflet is mocked in page tests, so map rendering itself is verified by the production build rather than in jsdom.
 
+## Hosted PostgreSQL validation
+
+The automated suite runs on an isolated in-memory SQLite database. The hosted path
+uses PostgreSQL (Neon/Render) instead. Against a real PostgreSQL server,
+`alembic upgrade head` applied the initial schema, `alembic check` reported no
+drift, `/api/health` reported `backend: postgresql`, and admin/parent smoke flows
+(login, fleet, trips, students, reports, children, notifications and latest GPS
+positions) returned 200/201.
+
 ## Not yet tested
 
 GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections and reports are covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed.

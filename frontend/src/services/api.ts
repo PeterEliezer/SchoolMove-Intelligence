@@ -6,8 +6,8 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  // Generous enough for a free-tier backend cold start.
-  timeout: 15000,
+  // Generous enough for a free-tier backend cold start (Render can take ~60s).
+  timeout: 60000,
   headers: { Accept: 'application/json' },
 })
 

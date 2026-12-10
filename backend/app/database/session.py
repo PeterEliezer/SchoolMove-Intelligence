@@ -1,4 +1,4 @@
-"""SQLite engine and session factory."""
+"""Database engine and session factory (SQLite by default, PostgreSQL supported)."""
 
 from collections.abc import Generator
 

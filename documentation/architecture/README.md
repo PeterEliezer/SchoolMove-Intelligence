@@ -6,7 +6,7 @@
 React + TypeScript (Vite, Tailwind)
         |  REST/JSON via Axios (VITE_API_BASE_URL)
         v
-FastAPI backend  -- SQLAlchemy 2.x -->  SQLite3 (schoolmove.db)
+FastAPI backend  -- SQLAlchemy 2.x -->  SQLite3 (local) / PostgreSQL (hosted)
         ^
         |  device REST endpoints (planned, authenticated)
    ESP32 + AS608 + GPS (+ optional SIM800L)
@@ -21,7 +21,7 @@ Administrators, drivers, parents and devices all use the **same** backend and th
 | API | FastAPI app in `backend/app/main.py`, routers under `backend/app/api/` |
 | Configuration | `pydantic-settings`, root `.env`, defaults in `backend/app/core/config.py` |
 | Logging | `dictConfig` console logging, set up once at startup |
-| Database engine | `create_engine` with `check_same_thread=False`, `PRAGMA foreign_keys=ON`, WAL |
+| Database engine | `create_engine`; SQLite adds `check_same_thread=False`, `PRAGMA foreign_keys=ON` and WAL |
 | Sessions | `sessionmaker`, `get_db()` FastAPI dependency |
 | Schema | SQLAlchemy declarative models in `backend/app/models/` |
 | Migrations | Alembic, `render_as_batch=True` for SQLite DDL |
@@ -37,7 +37,7 @@ FastAPI oauth2_scheme -> decode_access_token -> get_current_user -> get_current_
    |                                                        |
    |                                                        +-> require_roles(UserRole.ADMIN)
    v
-SQLAlchemy User lookup in the same SQLite database
+SQLAlchemy User lookup in the same database
 ```
 
 - Passwords are hashed with bcrypt in `app/core/security.py`; only `password_hash` is stored.
@@ -222,8 +222,14 @@ Guardian History> /api/reports/children (active assignments for linked children)
 - Foreign keys use explicit `ON DELETE` behaviour (`CASCADE`, `RESTRICT`, `SET NULL`).
 - Unique constraints prevent duplicate stop order, duplicate bus/driver assignments, duplicate fingerprint template references and duplicate boarding/exiting events per student per trip.
 - Coordinate columns have range CHECK constraints, including GPS latitude/longitude and non-negative accuracy; GPS rows carry an explicit `source` enum.
-- `device_events.payload` uses SQLAlchemy JSON (stored as TEXT by SQLite).
+- `device_events.payload` uses SQLAlchemy JSON (TEXT on SQLite, JSON/JSONB on PostgreSQL).
 
-## SQLite-only boundary
+## Database portability
 
-`Settings.is_sqlite` centralises SQLite-specific engine arguments. If a future deployment requires PostgreSQL for a multi-school deployment, only `backend/app/database/session.py` and the Alembic environment need adjustment; models and business logic remain unchanged.
+SQLite is the default and needs no server, which keeps local development simple.
+`Settings.is_sqlite` centralises the SQLite-specific engine arguments (thread
+check, foreign-key pragma and WAL). Setting `DATABASE_URL` to a PostgreSQL URL
+switches SQLAlchemy and Alembic to PostgreSQL; models and business logic are
+unchanged. This path is used for free hosted deployments (Render + Neon) and has
+been validated against a real PostgreSQL server: migrations apply cleanly, there
+is no schema drift, and the admin/parent flows and reports work.

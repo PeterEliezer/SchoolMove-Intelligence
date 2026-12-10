@@ -26,4 +26,7 @@ COPY backend/ ./
 EXPOSE 8000
 
 # Apply pending migrations, then serve. Platforms inject PORT.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]
+# Set SEED_ON_START=1 for the first deploy of a demo instance: it creates the
+# admin/driver/parent accounts (one-time passwords are printed to the logs) and
+# idempotent sample data. Leave it unset for a clean deployment.
+CMD ["sh", "-c", "alembic upgrade head && if [ \"${SEED_ON_START:-0}\" = \"1\" ]; then python scripts/seed_dev_users.py; python scripts/seed_sample_data.py; fi; exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""]

@@ -1,29 +1,43 @@
-# Deployment (backend on Railway/Render, frontend on Vercel)
+# Deployment without a credit card (Render + Neon + Vercel)
 
-This guide puts the web app online with HTTPS so it can be opened from a real
-phone on any network. There is no native mobile app: the phone loads the same
-responsive web frontend (Vercel) and calls the FastAPI backend (Railway or
-Render).
+This is the free, no-billing-information path. It puts the web app online with
+HTTPS so it can be opened from a real phone on any network. There is no native
+mobile app: the phone loads the same responsive web frontend (Vercel) and calls
+the FastAPI backend (Render), which stores data in a free PostgreSQL project
+(Neon).
 
 ```
 Phone / desktop browser
         |
         v
-Vercel  (static React build, HTTPS)
+Vercel  (static React build, HTTPS, no card)
         |  REST/JSON  (VITE_API_BASE_URL)
         v
-Railway/Render  (FastAPI + SQLite on a persistent volume, HTTPS)
+Render  (FastAPI container, free plan, no card, sleeps when idle)
+        |  SQLAlchemy
+        v
+Neon    (free PostgreSQL, no card, persists data)
 ```
 
-The repository already contains the deployment files:
+Why this combination:
+
+- **Render** free web services need no credit card. They spin down after 15
+  minutes idle and have an **ephemeral filesystem**, so SQLite cannot be used for
+  persistent data there.
+- **Neon** free PostgreSQL needs no credit card and keeps the data. This project
+  was validated against a real PostgreSQL server (migrations + admin/parent
+  flows), so the hosted database path is tested.
+- **Vercel** Hobby needs no credit card for the static frontend.
+
+The repository already contains everything needed:
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Production image for the backend (runs Alembic then Uvicorn) |
+| `Dockerfile` | Backend image: runs Alembic, optional seeding, then Uvicorn |
 | `.dockerignore` | Keeps the build context small and secrets out |
-| `railway.json` | Railway build + health check configuration |
-| `render.yaml` | Render blueprint (alternative to Railway) |
-| `frontend/vercel.json` | Vercel build + SPA rewrite configuration |
+| `render.yaml` | Render blueprint for the free backend (no disk) |
+| `frontend/vercel.json` | Vercel build + single-page-app rewrite |
+| `railway.json` | Optional Railway setup if you later add billing |
 
 ---
 
@@ -31,31 +45,58 @@ The repository already contains the deployment files:
 
 - The repository pushed to GitHub (`origin` already points at
   `https://github.com/PeterEliezer/SchoolMove-Intelligence.git`).
-- A free [Railway](https://railway.app) account (or Render) and a
-  [Vercel](https://vercel.com) account.
-- Push the latest commits before importing the repo into either platform.
+- Free accounts on [Neon](https://neon.tech), [Render](https://render.com) and
+  [Vercel](https://vercel.com). None of these requires a card for the tiers used
+  here.
 
 ---
 
-## 1. Deploy the backend (Railway)
+## 1. Create the free database (Neon)
 
-Railway is recommended because it offers a persistent volume for SQLite, so the
-database survives redeploys. Render's free tier has no persistent disk.
+1. Sign up at Neon (GitHub/Google login works, no card).
+2. **Create project**. Choose a region close to you and the default PostgreSQL
+   version.
+3. Open **Connect** and copy the **direct** connection string (not the pooled
+   one). It looks like:
 
-1. Railway -> **New Project** -> **Deploy from GitHub repo** -> select this repo.
-   Railway reads `railway.json` and the root `Dockerfile`.
-2. Add a volume to the service: **Settings -> Volumes -> New Volume**, mount path
-   `/data`.
-3. Add these **Variables**:
+   ```text
+   postgresql://neondb_owner:password@ep-cool-name-123456.us-east-2.aws.neon.tech/neondb?sslmode=require
+   ```
+
+4. If the string contains `channel_binding=require`, remove that parameter. It
+   is not needed here and can trip older PostgreSQL drivers.
+
+Keep this string private; it is the database password.
+
+---
+
+## 2. Deploy the backend (Render)
+
+### Option A: Blueprint (uses `render.yaml`)
+
+1. Render -> **New -> Blueprint** -> connect the GitHub repo.
+2. Render reads `render.yaml` and asks for the variables marked `sync: false`:
+   - `DATABASE_URL` -> paste the Neon connection string from step 1.
+   - `CORS_ORIGINS` -> leave a placeholder like `https://example.vercel.app` for
+     now; you will set the real Vercel URL in step 4.
+3. Apply. `SECRET_KEY` is generated automatically, `SEED_ON_START=1` is set, and
+   the health check is `/api/health`.
+
+### Option B: Manual web service
+
+1. Render -> **New -> Web Service** -> connect the repo.
+2. Runtime **Docker**, Dockerfile path `./Dockerfile`, plan **Free**.
+3. Health check path `/api/health`.
+4. Add environment variables:
 
    | Variable | Value |
    | --- | --- |
    | `ENVIRONMENT` | `production` |
-   | `SECRET_KEY` | a long random string (see below) |
-   | `DATABASE_URL` | `sqlite:////data/schoolmove.db` (four slashes) |
-   | `CORS_ORIGINS` | the Vercel URL, added in step 3 (`https://<app>.vercel.app`) |
-   | `CORS_ORIGIN_REGEX` | optional, e.g. `^https://.*\.vercel\.app$` for previews |
-   | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` |
+   | `SECRET_KEY` | long random string (generate below) |
+   | `DATABASE_URL` | the Neon connection string |
+   | `CORS_ORIGINS` | `https://<your-app>.vercel.app` (set after step 3) |
+   | `CORS_ORIGIN_REGEX` | `^https://.*\.vercel\.app$` (optional, for previews) |
+   | `SEED_ON_START` | `1` for the first deploy |
 
    Generate a secret key locally:
 
@@ -63,79 +104,98 @@ database survives redeploys. Render's free tier has no persistent disk.
    .\backend\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
    ```
 
-4. **Settings -> Networking -> Generate Domain** to get a public HTTPS URL such
-   as `https://schoolmove-api.up.railway.app`.
-5. Deploy. The container runs `alembic upgrade head` automatically, then starts
-   Uvicorn on the injected `$PORT`.
-6. Verify: open `https://<railway-domain>/api/health`. You should see
-   `"status":"ok"` and `"version":"1.0.0"`.
+5. Deploy and note the service URL, for example
+   `https://schoolmove-api.onrender.com`.
+6. Open `https://<render-service>/api/health`. It should return
+   `"status":"ok"`, `"version":"1.0.0"` and
+   `"database":{"backend":"postgresql",...}`.
 
 ### Create the first accounts
 
-The database starts empty after migrations. Run the seed scripts **inside the
-deployed container** so they write to the mounted volume:
+Render's free plan has no shell or one-off jobs, so the image seeds itself when
+`SEED_ON_START=1`. On the first boot, open **Logs** and look for lines like:
 
-```powershell
-npm install -g @railway/cli
-railway login
-railway link
-railway ssh
-# inside the container:
-python scripts/seed_dev_users.py     # prints one-time passwords
-python scripts/seed_sample_data.py   # optional sample data for a demo
-exit
+```text
+created admin    (admin       ) password: ...
+created driver   (driver      ) password: ...
+created parent   (guardian    ) password: ...
 ```
 
-If your Railway plan has no SSH access, use the service's shell/console in the
-dashboard and run the same two commands. Keep the printed passwords safe; treat
-seeded sample records as demo data only, never as real student data.
+Copy those one-time passwords now. The scripts are idempotent: later restarts
+skip existing users, and because Neon keeps the data, the accounts survive
+redeploys.
+
+After the first successful boot you can set `SEED_ON_START=0` to skip the seed
+step on future deploys.
 
 ---
 
-## 2. Deploy the frontend (Vercel)
+## 3. Deploy the frontend (Vercel)
 
-1. Vercel -> **Add New... -> Project** -> import the same GitHub repo.
+1. Vercel -> **Add New -> Project** -> import the same GitHub repo.
 2. Set **Root Directory** to `frontend`. Vercel detects Vite and reads
    `frontend/vercel.json` (build `npm run build`, output `dist`, SPA rewrite).
 3. Add an **Environment Variable**:
 
    | Name | Value |
    | --- | --- |
-   | `VITE_API_BASE_URL` | the Railway URL from step 1.6, e.g. `https://schoolmove-api.up.railway.app` |
+   | `VITE_API_BASE_URL` | the Render URL from step 2, e.g. `https://schoolmove-api.onrender.com` |
 
    This is read **at build time**, so set it before the first deploy (or
    redeploy after changing it).
-4. Deploy and note the URL, e.g. `https://schoolmove.vercel.app`.
-5. Return to Railway and set `CORS_ORIGINS` to that exact URL, then redeploy or
-   restart the backend service. `CORS_ORIGINS` is a comma-separated list of exact
-   origins with no trailing slash.
+4. Deploy and note the URL, for example `https://schoolmove.vercel.app`.
 
 ---
 
-## 3. Test on a real phone
+## 4. Connect the two and test on a phone
 
-1. Open the Vercel URL in the phone browser.
-2. Sign in with an account created in step 1 (the one-time password printed by
-   `seed_dev_users.py`).
-3. Check the driver/parent bottom navigation and the fleet map.
-4. Optionally use the browser's "Add to Home Screen" for an app-like shortcut
-   (the app does not ship a full PWA manifest yet).
+1. Return to Render and set `CORS_ORIGINS` to the exact Vercel URL, with no
+   trailing slash: `https://schoolmove.vercel.app`. Redeploy or restart the
+   backend so the value is picked up.
+2. Open the Vercel URL on the phone.
+3. Sign in with an account created in step 2.
+4. Check the driver/parent bottom navigation and the fleet map.
+5. Optionally use the browser's "Add to Home Screen" for an app-like shortcut
+   (there is no full PWA manifest yet).
 
-HTTPS is required for a smooth experience; both platforms provide it
-automatically. Some browser features are restricted on plain HTTP, so always use
-the HTTPS URLs.
+If you see a CORS error, the backend `CORS_ORIGINS` does not exactly match the
+browser origin. If you see "Cannot reach the backend", check
+`VITE_API_BASE_URL` and open `/api/health` directly.
 
 ---
 
-## Alternative: Render
+## Free-tier behaviour to expect
 
-`render.yaml` describes a Docker web service with a 1 GB disk mounted at
-`/data`. Import the repo in Render as a **Blueprint**. A persistent disk
-requires a paid instance type (`plan: starter` in the blueprint); on the free
-plan the filesystem is ephemeral and SQLite data is lost on redeploy. If you
-must stay on Render's free tier, use Railway for the backend instead (or move
-the database to managed PostgreSQL, which is a larger, separate change and is
-not tested by this project).
+| Service | Free limits | Effect |
+| --- | --- | --- |
+| Render web | Sleeps after 15 min idle, ~60 s to wake, 750 instance hours/month | First request after a quiet period is slow; the client timeout is 60 s |
+| Neon Postgres | Scales to zero after 5 min idle, 0.5 GB storage | First query after idle wakes in about a second; data persists |
+| Vercel | Hobby bandwidth/build limits | Fine for a pilot; no card |
+
+### Optional: keep Render awake
+
+To avoid the ~60 s cold start during a demo, use a free uptime monitor (for
+example [cron-job.org](https://cron-job.org) or UptimeRobot) to request
+`https://<render-service>/api/health` every 10 minutes. One always-on service
+uses about 744 of the 750 free instance hours per month. Render can still
+restart a free service at any time; Neon data is unaffected.
+
+---
+
+## Alternative: Railway (requires billing details)
+
+Railway is convenient if you are willing to add a card. It supports persistent
+volumes, so SQLite can be used instead of Postgres:
+
+- Use `railway.json` and the root `Dockerfile`.
+- Add a volume mounted at `/data`.
+- Set `DATABASE_URL=sqlite:////data/schoolmove.db` (four slashes).
+- Set `ENVIRONMENT=production`, `SECRET_KEY`, `CORS_ORIGINS`, and optionally
+  `SEED_ON_START=1`.
+- Generate a domain and check `/api/health`.
+
+Because Railway has SSH/shell access, you can also run
+`python scripts/seed_dev_users.py` manually instead of `SEED_ON_START`.
 
 ---
 
@@ -144,12 +204,11 @@ not tested by this project).
 - [ ] `SECRET_KEY` is a long random value, not the development default.
 - [ ] `ENVIRONMENT=production`.
 - [ ] `CORS_ORIGINS` lists only your real frontend origin(s).
-- [ ] No sample/real children's data is loaded for a public demo.
-- [ ] The database volume is mounted and `DATABASE_URL` uses four slashes
-      (`sqlite:////data/...`).
-- [ ] Only one backend replica runs (SQLite is a single-writer file database).
-- [ ] You have a way to back up `schoolmove.db` (download the volume or copy the
-      file) before destructive changes.
+- [ ] `SEED_ON_START` is turned off after the first deploy.
+- [ ] Sample/real children's data is not loaded for a public demo.
+- [ ] `DATABASE_URL` uses `sslmode=require` (Neon provides this).
+- [ ] Only one backend instance runs (free plan is single-instance).
+- [ ] You have a way to back up Neon data before destructive changes.
 - [ ] Access tokens are stored in browser `localStorage`; treat this as a pilot
       setup and add refresh/revocation and stronger session handling before
       handling real data.
@@ -160,12 +219,13 @@ not tested by this project).
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Frontend says "Cannot reach the backend" | Wrong `VITE_API_BASE_URL` or backend down | Open `https://<backend>/api/health`; fix the env var and redeploy |
-| Browser CORS error | Backend `CORS_ORIGINS` missing the frontend origin | Add the exact `https://...` origin (no trailing slash), redeploy backend |
-| Data disappears after redeploy | No persistent volume, or wrong `DATABASE_URL` | Mount `/data`; set `DATABASE_URL=sqlite:////data/schoolmove.db` |
+| `database.backend` is `sqlite` on Render | `DATABASE_URL` missing/wrong | Paste the Neon URL; Render's local disk is wiped on idle |
+| Database connection error with `channel_binding` | Neon URL parameter | Remove `channel_binding=require` from the URL |
+| Frontend says "Cannot reach the backend" | Wrong `VITE_API_BASE_URL` or backend asleep | Open `/api/health`; the first request may take ~60 s |
+| CORS error in the browser | `CORS_ORIGINS` does not match exactly | Add the exact `https://...` origin, no trailing slash, redeploy |
 | 404 when refreshing a deep link | SPA rewrite missing | Confirm `frontend/vercel.json` and Root Directory `frontend` |
-| First request hangs | Free-tier cold start | The client timeout is 15 s; the first request wakes the service |
-| Health check fails on deploy | Migration or startup error | Read deploy logs; run `alembic upgrade head` output is in the logs |
+| Seeded passwords not found | Logs rolled over | Create a new admin directly in Neon, or redeploy with `SEED_ON_START=1` on an empty database |
+| Deployment fails during build | Health check timeout on first boot | Increase the Render health-check grace period; the first boot runs migrations + seed |
 
 ---
 

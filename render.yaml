@@ -1,26 +1,28 @@
-# Render blueprint for the FastAPI backend.
+# Render blueprint for the free, no-credit-card backend.
 #
-# Note: a persistent disk (needed to keep SQLite data across deploys) requires a
-# paid instance type. On the free plan the filesystem is ephemeral, so records
-# would be lost on every redeploy or restart. Railway is the simpler free-ish
-# option for this app; see documentation/deployment/README.md.
+# SQLite cannot persist on Render's free tier (ephemeral filesystem), so the
+# database lives in a free PostgreSQL project (Neon) instead. Set DATABASE_URL
+# to the Neon connection string when Render asks for it.
+#
+# Free service limits: spins down after 15 minutes idle (about a minute to wake)
+# and 750 instance hours per month. See documentation/deployment/README.md.
 services:
   - type: web
     name: schoolmove-api
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    plan: starter
+    plan: free
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        value: sqlite:////data/schoolmove.db
+        sync: false
       - key: CORS_ORIGINS
         sync: false
-    disk:
-      name: schoolmove-data
-      mountPath: /data
-      sizeGB: 1
+      - key: CORS_ORIGIN_REGEX
+        value: ^https://.*\.vercel\.app$
+      - key: SEED_ON_START
+        value: "1"
