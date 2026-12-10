@@ -108,7 +108,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 7 trip screens', () => {
+describe('Trip screens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listTrips).mockResolvedValue(tripList([scheduledTrip]))

@@ -1,10 +1,10 @@
-"""Create idempotent demo school data for local UI verification.
+"""Create idempotent sample school data for local UI verification.
 
-Run from the backend directory after seeding demo users:
+Run from the backend directory after creating local users:
 
-    .\\.venv\\Scripts\\python.exe scripts\\seed_demo_data.py
+    .\\.venv\\Scripts\\python.exe scripts\\seed_sample_data.py
 
-This is prototype data only. It creates a guardian profile for the ``parent``
+This is sample data only. It creates a guardian profile for the ``parent``
 user, a driver profile for the ``driver`` user, two linked children, one bus,
 one route with stops, active transport assignments, an active trip, one boarding
 record and one simulated GPS position. Existing rows are never duplicated.
@@ -56,17 +56,17 @@ def main() -> None:
         parent_user = _user(db, "parent")
         driver_user = _user(db, "driver")
         if parent_user is None or parent_user.role is not UserRole.GUARDIAN:
-            print("Missing guardian user. Run scripts/seed_demo_users.py first.")
+            print("Missing guardian user. Run scripts/seed_dev_users.py first.")
             return
         if driver_user is None or driver_user.role is not UserRole.DRIVER:
-            print("Missing driver user. Run scripts/seed_demo_users.py first.")
+            print("Missing driver user. Run scripts/seed_dev_users.py first.")
             return
 
         guardian = db.scalar(select(Guardian).where(Guardian.user_id == parent_user.id))
         if guardian is None:
             guardian = Guardian(
                 user_id=parent_user.id,
-                name="Demo Parent",
+                name="Sample Parent",
                 phone="0788000100",
                 email=parent_user.email,
             )
@@ -78,7 +78,7 @@ def main() -> None:
         if driver is None:
             driver = Driver(
                 user_id=driver_user.id,
-                driver_code="DEMO-DRV-01",
+                driver_code="SAMPLE-DRV-01",
                 phone="0788000101",
             )
             db.add(driver)
@@ -87,8 +87,8 @@ def main() -> None:
 
         students: list[Student] = []
         for code, first, last, class_name in (
-            ("DEMO-001", "Aline", "Uwimana", "S1A"),
-            ("DEMO-002", "Eric", "Niyonzima", "S1B"),
+            ("SAMPLE-001", "Aline", "Uwimana", "S1A"),
+            ("SAMPLE-002", "Eric", "Niyonzima", "S1B"),
         ):
             student = _student(db, code)
             if student is None:
@@ -124,9 +124,9 @@ def main() -> None:
         if bus is None:
             bus = Bus(
                 registration_number="RAD-001",
-                name="Demo Bus A",
+                name="Sample Bus A",
                 capacity=40,
-                device_id="GPS-DEMO-01",
+                device_id="GPS-SAMPLE-01",
             )
             db.add(bus)
             db.flush()
@@ -136,7 +136,7 @@ def main() -> None:
         if route is None:
             route = Route(
                 name="Musanze Morning Loop",
-                description="Demo route through Muhoza and Cyuve to the school gate.",
+                description="Sample route through Muhoza and Cyuve to the school gate.",
             )
             db.add(route)
             db.flush()
@@ -335,7 +335,7 @@ def main() -> None:
                     status=IncidentStatus.RESOLVED,
                 )
             )
-            print("reported a demo resolved incident")
+            print("reported a sample resolved incident")
 
         notification = db.scalar(
             select(Notification).where(
@@ -361,11 +361,11 @@ def main() -> None:
 
         db.commit()
 
-        print("\nDemo data ready:")
+        print("\nSample data ready:")
         print(f"  guardian : {guardian.name} (id {guardian.id})")
         print(f"  children : {', '.join(student.student_code for student in students)}")
         print("  route    : Musanze Morning Loop")
-        print("  login    : parent / parent123")
+        print("  login    : parent (password created by scripts/seed_dev_users.py)")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Schemas for trip scheduling and lifecycle management (Phase 7)."""
+"""Schemas for trip scheduling and lifecycle management."""
 
 from datetime import datetime
 

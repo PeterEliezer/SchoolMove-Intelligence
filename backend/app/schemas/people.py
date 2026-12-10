@@ -1,4 +1,4 @@
-"""Schemas for student and guardian management (Phase 4)."""
+"""Schemas for student and guardian management."""
 
 from datetime import date, datetime
 

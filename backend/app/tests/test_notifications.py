@@ -109,7 +109,7 @@ def admin_headers(create_user, bearer_token):
 def test_manual_notification_inbox_and_read_state(
     client, admin_headers, db_session, create_user, bearer_token
 ):
-    guardian = create_guardian(db_session, create_user, "notify-parent", "Demo Parent")
+    guardian = create_guardian(db_session, create_user, "notify-parent", "Test Parent")
     other = create_guardian(db_session, create_user, "notify-other", "Other Parent")
     student = create_student(db_session, "STU-NOTIFY-001")
     other_student = create_student(db_session, "STU-NOTIFY-002")

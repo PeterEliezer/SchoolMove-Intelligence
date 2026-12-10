@@ -1,4 +1,4 @@
-"""Schemas for fingerprint template enrolment (Phase 8)."""
+"""Schemas for fingerprint template enrolment."""
 
 from datetime import datetime
 

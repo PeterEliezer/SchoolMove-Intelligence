@@ -90,7 +90,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 4 people screens', () => {
+describe('People screens', () => {
   beforeEach(() => {
     vi.mocked(listTransportAssignments).mockReset().mockResolvedValue({
       items: [],

@@ -108,7 +108,7 @@ export default function AdminOverviewPage() {
         subtitle="A single command center for the school's transportation operation"
         actions={
           meta.kind === 'success' ? (
-            <Badge tone="teal">BACKEND PHASE {meta.data.phase}</Badge>
+            <Badge tone="teal">BACKEND v{meta.data.version}</Badge>
           ) : meta.kind === 'loading' ? (
             <Spinner />
           ) : (
@@ -121,7 +121,7 @@ export default function AdminOverviewPage() {
         <MetricCard
           label="Registered students"
           value={counts.students ?? '—'}
-          caption="Live from the API"
+          caption="From the API"
           icon={Users}
           tone="teal"
           loading={loading}
@@ -188,9 +188,9 @@ export default function AdminOverviewPage() {
         <Card className="p-5">
           <SectionHeading
             eyebrow="Monitoring"
-            title="Live fleet map"
+            title="Fleet map"
             description="Latest position per visible bus. No GPS hardware is connected; positions are manual or simulated."
-            actions={<Badge tone="amber">DEMO MODE</Badge>}
+            actions={<Badge tone="amber">SIMULATION MODE</Badge>}
           />
           <div className="mt-4 flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--teal-wash)] text-[var(--teal-ink)]">

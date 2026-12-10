@@ -7,7 +7,7 @@ import {
   Clock3,
   Play,
 } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Badge,
   Button,
@@ -132,7 +132,7 @@ export default function DriverTripPage() {
   return (
     <>
       <PageHeader title="My trips" subtitle="Your scheduled and active trips" />
-      <DemoBanner context="Driver trip workspace" />
+      <SimulationBanner context="Driver trip workspace" />
 
       {error && (
         <p role="alert" className="mb-3 rounded-xl bg-brand-red/10 px-4 py-3 text-xs font-medium text-brand-red">

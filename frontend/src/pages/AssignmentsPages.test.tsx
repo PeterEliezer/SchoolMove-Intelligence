@@ -182,7 +182,7 @@ function cardFor(name: string): HTMLElement {
   return card
 }
 
-describe('Phase 6 assignment screens', () => {
+describe('Assignment screens', () => {
   beforeEach(() => {
     vi.mocked(listTransportAssignments).mockReset().mockResolvedValue({
       items: [assignment, otherAssignment, inactiveAssignment],

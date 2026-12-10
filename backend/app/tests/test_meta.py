@@ -1,15 +1,16 @@
 """Tests for backend-driven module availability."""
 
-from app.core.version import CURRENT_PHASE
+from app.core.config import get_settings
 
 
-def test_meta_reports_current_phase_and_modules(client):
+def test_meta_reports_version_and_modules(client):
     response = client.get("/api/meta")
     assert response.status_code == 200
 
     body = response.json()
-    assert body["phase"] == CURRENT_PHASE
-    assert body["phase_name"] == "Operational reports and history"
+    assert body["version"] == get_settings().version
+    assert "phase" not in body
+    assert "phase_name" not in body
     modules = {module["key"]: module for module in body["modules"]}
     assert modules["ui"]["status"] == "available"
     assert modules["auth"]["status"] == "available"
@@ -28,4 +29,6 @@ def test_meta_reports_current_phase_and_modules(client):
     assert modules["parent"]["status"] == "available"
     assert modules["driver"]["status"] == "available"
     assert modules["reports"]["status"] == "available"
+    assert modules["hardware"]["status"] == "planned"
+    assert all("phase" not in module for module in modules.values())
     assert len(body["modules"]) >= 19

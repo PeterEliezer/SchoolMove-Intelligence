@@ -1,7 +1,7 @@
 {
   "name": "schoolmove-intelligence-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -16,8 +16,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-leaflet": "^5.0.0",
-    "react-router-dom": "^7.6.0",
-    "recharts": "^3.1.0"
+    "react-router-dom": "^7.6.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
@@ -34,5 +33,8 @@
     "typescript": "^5.8.3",
     "vite": "^7.0.0",
     "vitest": "^3.2.0"
+  },
+  "overrides": {
+    "tinypool": "^2.2.0"
   }
 }

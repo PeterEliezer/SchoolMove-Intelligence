@@ -1,4 +1,4 @@
-"""End-of-trip inspections with passenger/bus reconciliation (Phase 12)."""
+"""End-of-trip inspections with passenger/bus reconciliation."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select

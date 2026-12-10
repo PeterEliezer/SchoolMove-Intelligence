@@ -21,9 +21,9 @@ export default function ModulePlaceholderPage({
     <>
       <PageHeader
         title={title}
-        subtitle="Module shell prepared for the implementation roadmap"
+        subtitle="This module is not part of the current release"
         actions={module ? <Badge tone={module.status === 'available' ? 'green' : 'amber'}>
-          {module.status === 'available' ? 'AVAILABLE' : `PHASE ${module.phase}`}
+          {module.status === 'available' ? 'AVAILABLE' : 'PLANNED'}
         </Badge> : undefined}
       />
 
@@ -48,7 +48,7 @@ export default function ModulePlaceholderPage({
             title="This module is not implemented yet"
             description={
               module
-                ? `The backend reports "${module.name}" as ${module.status}, scheduled for Phase ${module.phase}. Navigation and layout are ready; functionality is built in that phase.`
+                ? `The backend reports "${module.name}" as ${module.status}. Navigation and layout are ready; functionality is not part of this release.`
                 : 'The backend has no availability record for this module.'
             }
           >

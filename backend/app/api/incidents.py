@@ -1,4 +1,4 @@
-"""Safety centre: incident reporting and triage (Phase 12)."""
+"""Safety centre: incident reporting and triage."""
 
 from datetime import datetime, timezone
 

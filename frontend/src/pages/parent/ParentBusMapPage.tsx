@@ -12,7 +12,7 @@ function sourceTone(source: GpsSource): 'green' | 'amber' | 'teal' {
 }
 
 function sourceLabel(source: GpsSource): string {
-  return source === 'simulation' ? 'DEMO · simulation' : source
+  return source === 'simulation' ? 'simulated' : source
 }
 
 /** Guardian read-only map scoped to buses used by their linked children. */
@@ -60,7 +60,7 @@ export default function ParentBusMapPage() {
 
       <Card className="border-brand-amber/30 bg-brand-amber/10 p-4">
         <p className="text-xs text-navy">
-          <strong>DEMO MODE</strong> · No GPS hardware is connected. Positions are reported
+          <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are reported
           manually or simulated, and every marker is labelled with its source. This is not live
           vehicle tracking yet.
         </p>

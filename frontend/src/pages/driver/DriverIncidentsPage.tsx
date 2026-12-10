@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Button,
   Card,
@@ -253,7 +253,7 @@ export default function DriverIncidentsPage() {
           </Button>
         }
       />
-      <DemoBanner context="Driver safety workspace" />
+      <SimulationBanner context="Driver safety workspace" />
 
       {error && (
         <p

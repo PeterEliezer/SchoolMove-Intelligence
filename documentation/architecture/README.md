@@ -1,4 +1,4 @@
-# Architecture (Phases 1-13)
+# Architecture
 
 ## One system, one database
 
@@ -14,7 +14,7 @@ FastAPI backend  -- SQLAlchemy 2.x -->  SQLite3 (schoolmove.db)
 
 Administrators, drivers, parents and devices all use the **same** backend and the **same** database. There is no separate database per interface.
 
-## Phase 1 components
+## Core components
 
 | Component | Implementation |
 | --- | --- |
@@ -27,7 +27,7 @@ Administrators, drivers, parents and devices all use the **same** backend and th
 | Migrations | Alembic, `render_as_batch=True` for SQLite DDL |
 | Validation | Pydantic v2 response/request models |
 
-## Phase 3 authentication flow
+## Authentication flow
 
 ```
 Browser (sessionStorage: JWT)
@@ -44,9 +44,9 @@ SQLAlchemy User lookup in the same SQLite database
 - JWTs are HS256, signed with `SECRET_KEY`, include `sub`/`role`/`iss`/`iat`/`exp`/`type`, and expire after `ACCESS_TOKEN_EXPIRE_MINUTES`.
 - `app/core/dependencies.py` centralizes 401/403 handling. Feature routers opt into roles with `require_roles(...)`.
 - The frontend maps backend `guardian` to the `/parent` workspace and restores sessions through `GET /api/auth/me`.
-- There is no token revocation or refresh token in this phase; sign-out clears browser storage.
+- There is no token revocation or refresh token; sign-out clears browser storage.
 
-## Phase 4 people data access
+## People data access
 
 ```
 Admin people screens  ─┐
@@ -60,9 +60,9 @@ Driver workspace      ──> no people endpoints (403) <───────�
 - `app/services/people.py` flattens SQLAlchemy relationship objects into Pydantic response models, so the UI receives guardian summaries on students and student summaries on guardians.
 - List endpoints return `{ items, total, limit, offset }`; `q`, `status`, `limit` and `offset` are validated at the router boundary.
 - Unique student codes and foreign-key `RESTRICT` relationships are translated into HTTP 409 responses instead of leaking database errors.
-- Frontend Axios calls live in `src/services/people.ts` and reuse the Phase 3 bearer-token interceptor; route guards continue to enforce the backend role before rendering people screens.
+- Frontend Axios calls live in `src/services/people.ts` and reuse the shared bearer-token interceptor; route guards continue to enforce the backend role before rendering people screens.
 
-## Phase 5 fleet data access
+## Fleet data access
 
 ```
 Admin fleet/routes screens ─┐
@@ -78,7 +78,7 @@ Parent workspace           ──> scoped bus/route reads <──┘
 - Stop coordinates and capacity are validated at the Pydantic boundary as well as by database CHECK constraints.
 - Frontend Axios calls live in `src/services/fleet.ts`; the admin fleet, driver and route screens reuse the existing bearer interceptor and toast/error patterns.
 
-## Phase 6 student transport assignments
+## Student transport assignments
 
 ```
 Admin assignments screen ─┐
@@ -90,11 +90,11 @@ Driver workspace         ──> 403 <───┘
 - `app/api/assignment_access.py` scopes reads to the guardian's linked children; admins see all assignments and drivers are denied with HTTP 403.
 - `app/api/assignments.py` validates that student, route, bus and stop references exist, that both stops belong to the selected route, and that only one active assignment exists per student/route/effective date.
 - `app/services/assignments.py` flattens the five related records into a single response with student/route/bus/stop summaries.
-- Route `student_count` and Phase 5 guardian bus/route scoping are derived from active rows in `student_transport_assignments`, so creating, updating or deleting an assignment takes effect immediately without a separate sync step.
+- Route `student_count` and guardian bus/route scoping are derived from active rows in `student_transport_assignments`, so creating, updating or deleting an assignment takes effect immediately without a separate sync step.
 - The admin screen loads students, routes, buses and route stops through the existing people/fleet services; the parent screen reuses the guardian-scoped assignment endpoint and degrades gracefully if it fails.
-- No schema migration was needed: the model and table already existed in the Phase 1 schema.
+- No schema migration was needed: the model and table already existed in the initial schema.
 
-## Phase 7 trip scheduling and lifecycle
+## Trip scheduling and lifecycle
 
 ```
 Admin trips screen ──┐
@@ -108,9 +108,9 @@ Driver workspace ────┘        │
 - `app/services/trips.py` flattens route, bus and driver relationships, deriving the driver display name from the linked user account without exposing the user record.
 - `PATCH` cannot change status; every status change must go through a lifecycle endpoint so timestamps and conflict checks stay consistent.
 - Admin Trips, driver home and driver workspace screens share `src/services/trips.ts`; lifecycle buttons are disabled for invalid states and cancel/delete use two-step confirmation.
-- No schema migration was needed: the `trips` model and its foreign keys already existed in the Phase 1 schema.
+- No schema migration was needed: the `trips` model and its foreign keys already existed in the initial schema.
 
-## Phase 8 fingerprint enrolment metadata
+## Fingerprint enrolment metadata
 
 ```
 Admin Fingerprint screen ─┐
@@ -125,9 +125,9 @@ Driver workspace         ──> 403 <───┘
 - Status changes are interpreted in one helper: `pending` clears both timestamps, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` records `disabled_at` without discarding the original enrolment time.
 - `app/services/fingerprints.py` flattens the student relationship into the response. Deleting an enrolment is allowed; deleting a student with enrolments returns 409 until the metadata is removed.
 - The admin screen and the parent child cards share `src/services/fingerprints.ts`. The parent call is supplementary, so a failure never hides the child list.
-- No schema migration was needed: the `fingerprint_enrollments` model, unique constraint and indexes already existed in the Phase 1 schema.
+- No schema migration was needed: the `fingerprint_enrollments` model, unique constraint and indexes already existed in the initial schema.
 
-## Phase 9 boarding and exiting events
+## Boarding and exiting events
 
 ```
 Admin Boarding screen ──┐
@@ -136,18 +136,18 @@ Guardian history (read) ┘            │
                                      └─> /api/trips/{id}/passengers (manifest)
 ```
 
-- `app/api/boarding_access.py` centralizes scoping: admins manage every event, drivers manage only events on trips assigned to their profile, and guardians read only events for students linked through `StudentGuardian`. Manifest reads reuse the Phase 7 trip scoping helpers.
+- `app/api/boarding_access.py` centralizes scoping: admins manage every event, drivers manage only events on trips assigned to their profile, and guardians read only events for students linked through `StudentGuardian`. Manifest reads reuse the shared trip scoping helpers.
 - `app/api/boarding.py` validates that the trip is active, derives `bus_id` from the trip, and requires an active assignment on the trip's route and bus. It rejects duplicate boarding/exiting records and enforces board-before-exit ordering.
 - `verification_method=fingerprint` only checks enrolment metadata: an `enrolled` template must exist for the student and optional device. Raw fingerprint images or template payloads are never accepted, so matching remains on the AS608 sensor.
 - Corrections keep student, trip and event type immutable. `status` moves between `recorded`, `corrected` and `void`, and an active exiting event blocks voiding its boarding event.
 - `app/services/boarding.py` flattens student/trip summaries for events and builds manifest entries. The manifest de-duplicates assignment history per student, filters by bus/effective date, ignores void events, and reports `pending`/`boarded`/`exited` with expected/boarded/exited counts.
 - Admin Boarding and the driver Passengers tab share `src/services/boarding.ts`.
-- No schema migration was needed: the `boarding_events` model, unique constraint (student, trip, event type) and coordinate checks already existed in the Phase 1 schema.
+- No schema migration was needed: the `boarding_events` model, unique constraint (student, trip, event type) and coordinate checks already existed in the initial schema.
 
-## Phase 10 GPS positions and live fleet map
+## GPS positions and fleet map
 
 ```
-Admin Live fleet map ──┐
+Admin Fleet map ──┐
 Guardian Bus map ──────┼─> /api/gps-positions ─────────────> gps_positions ─> SQLite
 Driver API writes ─────┘           │
                                    └─> /api/gps-positions/latest
@@ -156,13 +156,13 @@ Driver API writes ─────┘           │
 
 - `app/api/gps_access.py` centralizes read scoping and write checks. Admins see all positions. Drivers see positions for buses with an active `BusDriverAssignment` and may write for those buses/trips. Guardians see positions for buses reached through active `StudentTransportAssignment` rows for linked children. Anonymous reads/writes receive 401.
 - `app/api/gps.py` validates the bus reference, requires `trip_id` to belong to that bus, range-checks coordinates and accuracy, and rejects `recorded_at` more than five minutes in the future. `source` is mandatory at the data level and defaults to `manual` for API writes.
-- `/api/gps-positions/latest` uses a window function partitioned by `bus_id` so the map receives exactly one newest row per visible bus without N+1 queries. History is paginated newest first; `/api/trips/{id}/track` reuses Phase 7 trip scoping and returns oldest first.
+- `/api/gps-positions/latest` uses a window function partitioned by `bus_id` so the map receives exactly one newest row per visible bus without N+1 queries. History is paginated newest first; `/api/trips/{id}/track` reuses the shared trip scoping and returns oldest first.
 - `app/services/gps.py` flattens the bus/trip relationships into the response. Positions are explicit about their origin: `device`, `simulation` or `manual`. There is no hidden default that could present simulated data as live hardware.
-- The admin **Live fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and show a **DEMO MODE** notice while `hardware_connected` is false.
-- No schema migration was needed: the `gps_positions` model, coordinate checks, source enum and indexes already existed in the Phase 1 schema.
-- Authenticated device ingestion (`POST /api/devices/gps`) is deliberately deferred. When added in the hardware phase it should call the same validation/storage path rather than introducing a second GPS pipeline.
+- The admin **Fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and show a **SIMULATION MODE** notice while `hardware_connected` is false.
+- No schema migration was needed: the `gps_positions` model, coordinate checks, source enum and indexes already existed in the initial schema.
+- Authenticated device ingestion (`POST /api/devices/gps`) is not implemented yet. When added it should call the same validation/storage path rather than introducing a second GPS pipeline.
 
-## Phase 11 guardian notifications
+## Guardian notifications
 
 ```
 Boarding / trip lifecycle / incidents / inspections
@@ -178,9 +178,9 @@ app/services/notifications.py --> notifications table --> /api/notifications
 - `app/api/notification_access.py` enforces the inbox boundary: admins read all rows, guardians read only rows addressed to their guardian profile, and drivers are denied. `PATCH` only changes `read_at`; message content is immutable.
 - `app/services/notification_responses.py` flattens guardian, student and trip summaries so the client never needs follow-up requests.
 - The administrator Notifications screen and the guardian Alerts screen share `src/services/notifications.ts`; the UI uses the new `MetricCard`, `SectionHeading` and `StatusPill` design components and labels delivery as simulated.
-- No schema migration was needed: the `notifications` model, guardian/student/trip foreign keys and the guardian/created index already existed in the Phase 1 schema.
+- No schema migration was needed: the `notifications` model, guardian/student/trip foreign keys and the guardian/created index already existed in the initial schema.
 
-## Phase 12 safety incidents and inspections
+## Safety incidents and inspections
 
 ```
 Admin Safety centre ────────┐
@@ -196,9 +196,9 @@ Driver / Admin ─────────────────> /api/trips/{
 - `app/api/inspection_access.py` limits inspections to administrators and the trip's assigned driver. `app/api/inspections.py` enforces the completed-trip requirement and one-inspection-per-trip rule, derives `driver_id` from the trip and notifies guardians on a discrepancy.
 - `app/services/incident_responses.py` and `app/services/inspection_responses.py` flatten the related route/bus/driver summaries.
 - The administrator Safety centre, driver Safety tab and inspection checklist share `src/services/incidents.ts` and `src/services/inspections.ts`. KPI tiles use the shared design components and the driver page only shows completed trips owned by that driver.
-- No schema migration was needed: the `incidents` and `bus_inspections` models, foreign keys and the unique inspection-per-trip constraint already existed in the Phase 1 schema.
+- No schema migration was needed: the `incidents` and `bus_inspections` models, foreign keys and the unique inspection-per-trip constraint already existed in the initial schema.
 
-## Phase 13 operational reports
+## Operational reports
 
 ```
 Admin Reports ──> /api/reports/overview
@@ -226,4 +226,4 @@ Guardian History> /api/reports/children (active assignments for linked children)
 
 ## SQLite-only boundary
 
-`Settings.is_sqlite` centralises SQLite-specific engine arguments. If a later phase requires PostgreSQL for a multi-school deployment, only `backend/app/database/session.py` and the Alembic environment need adjustment; models and business logic remain unchanged.
+`Settings.is_sqlite` centralises SQLite-specific engine arguments. If a future deployment requires PostgreSQL for a multi-school deployment, only `backend/app/database/session.py` and the Alembic environment need adjustment; models and business logic remain unchanged.

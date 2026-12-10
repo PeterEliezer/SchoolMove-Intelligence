@@ -22,11 +22,11 @@ type LoadState =
   | { kind: 'success'; data: HealthResponse }
   | { kind: 'error'; message: string }
 
-const upcomingPhases = [
-  'Role-based login for administrator, driver and parent',
+const capabilities = [
+  'Role-based access for administrators, drivers and guardians',
   'Students, guardians, fleet, drivers, routes and stops',
-  'Trip scheduling, passenger verification and GPS tracking',
-  'Parent and driver mobile interfaces, safety center and reports',
+  'Trip scheduling, passenger manifests and boarding events',
+  'Bus map, safety centre, notifications and operational reports',
 ]
 
 export default function FoundationPage() {
@@ -71,11 +71,11 @@ export default function FoundationPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                System foundation is ready
+                All systems connected
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-                This screen verifies the React frontend, FastAPI backend and SQLite database are
-                connected through the shared API. Role-based interfaces are built in later phases.
+                This screen verifies that the React frontend, FastAPI backend and SQLite database
+                are connected through the shared API.
               </p>
             </div>
             <button
@@ -143,17 +143,17 @@ export default function FoundationPage() {
             icon={<ShieldCheck size={18} aria-hidden="true" />}
             label="Hardware"
             value="Not connected"
-            detail="ESP32 integration comes in a later phase"
+            detail="GPS positions are manual or simulated"
           />
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-base font-semibold">Built in the next phases</h2>
+          <h2 className="text-base font-semibold">Platform capabilities</h2>
           <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-            {upcomingPhases.map((phase) => (
-              <li key={phase} className="flex items-start gap-2 text-sm text-slate-600">
+            {capabilities.map((capability) => (
+              <li key={capability} className="flex items-start gap-2 text-sm text-slate-600">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" />
-                {phase}
+                {capability}
               </li>
             ))}
           </ul>
@@ -170,7 +170,7 @@ export default function FoundationPage() {
       </main>
 
       <footer className="mx-auto max-w-5xl px-5 pb-10 text-xs text-slate-500 sm:px-8">
-        Prototype build · No real student data or biometric information is used in this phase.
+        SchoolMove Intelligence · Musanze District, Rwanda
       </footer>
     </div>
   )

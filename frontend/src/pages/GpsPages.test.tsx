@@ -90,7 +90,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 10 GPS screens', () => {
+describe('GPS screens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getLatestGpsPositions).mockResolvedValue({ items: [position], count: 1 })
@@ -112,10 +112,10 @@ describe('Phase 10 GPS screens', () => {
   it('shows the latest admin positions with honest source labels', async () => {
     renderPage(<AdminLiveMapPage />)
 
-    expect(await screen.findByRole('heading', { name: 'Live fleet map' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Fleet map' })).toBeInTheDocument()
     expect(await screen.findByText('RAD-123')).toBeInTheDocument()
     expect(screen.getByText('Morning Loop')).toBeInTheDocument()
-    expect(screen.getByText('DEMO · simulation')).toBeInTheDocument()
+    expect(screen.getByText('simulated')).toBeInTheDocument()
     expect(screen.getByTestId('fleet-map')).toHaveTextContent('1 markers')
     expect(screen.getByText(/No GPS hardware is connected/)).toBeInTheDocument()
     expect(screen.getByText('Not connected')).toBeInTheDocument()
@@ -149,7 +149,7 @@ describe('Phase 10 GPS screens', () => {
     expect(await screen.findByRole('heading', { name: 'Bus map' })).toBeInTheDocument()
     expect(await screen.findByText('RAD-123')).toBeInTheDocument()
     expect(screen.getByText('Morning Loop')).toBeInTheDocument()
-    expect(screen.getByText('DEMO · simulation')).toBeInTheDocument()
+    expect(screen.getByText('simulated')).toBeInTheDocument()
     expect(screen.getByTestId('fleet-map')).toHaveTextContent('1 markers')
     expect(screen.getByText(/not live vehicle tracking/)).toBeInTheDocument()
   })

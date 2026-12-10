@@ -16,9 +16,7 @@ vi.mock('../services/meta', () => ({ getMeta: vi.fn() }))
 
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
-  version: '0.1.0',
-  phase: 3,
-  phase_name: 'Authentication and access control',
+  version: '1.0.0',
   modules: [],
 }
 
@@ -45,7 +43,7 @@ function userFor(role: AuthUser['role']): AuthUser {
 
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Username'), 'admin')
-  await user.type(screen.getByLabelText('Password'), 'admin123')
+  await user.type(screen.getByLabelText('Password'), 'test-password')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
 }
 
@@ -67,7 +65,7 @@ describe('Login screen', () => {
 
     await fillAndSubmit(browser)
 
-    expect(signIn).toHaveBeenCalledWith('admin', 'admin123')
+    expect(signIn).toHaveBeenCalledWith('admin', 'test-password')
     expect(await screen.findByText('Admin workspace')).toBeInTheDocument()
   })
 
@@ -97,8 +95,8 @@ describe('Login screen', () => {
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('shows the backend phase reported by the API', async () => {
+  it('shows the connected service version reported by the API', async () => {
     renderLogin()
-    expect(await screen.findByText(/Backend phase 3/)).toBeInTheDocument()
+    expect(await screen.findByText(/Service online · v1\.0\.0/)).toBeInTheDocument()
   })
 })

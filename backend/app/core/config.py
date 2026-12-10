@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     app_name: str = "SchoolMove Intelligence API"
     environment: str = "development"
-    version: str = "0.1.0"
+    version: str = "1.0.0"
     log_level: str = "INFO"
     database_url: str = DEFAULT_DATABASE_URL
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"

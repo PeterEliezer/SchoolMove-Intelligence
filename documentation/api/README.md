@@ -7,8 +7,8 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
-| GET | `/api/health` | public | API status, app version, phase and SQLite connection check |
-| GET | `/api/meta` | public | Current phase, phase name and module availability for UI placeholders |
+| GET | `/api/health` | public | API status, app version and SQLite connection check |
+| GET | `/api/meta` | public | Application version and module availability |
 | POST | `/api/auth/login` | public | JSON username/password → signed JWT and user |
 | POST | `/api/auth/token` | public | OAuth2 password grant (used by Swagger Authorize and form clients) |
 | GET | `/api/auth/me` | bearer | Current authenticated user |
@@ -110,8 +110,7 @@ Example health response:
 {
   "status": "ok",
   "app": "SchoolMove Intelligence API",
-  "version": "0.1.0",
-  "phase": 12,
+  "version": "1.0.0",
   "timestamp": "2026-12-02T12:00:00.000000Z",
   "database": {
     "status": "ok",
@@ -130,7 +129,7 @@ Sign in with JSON:
 POST /api/auth/login
 Content-Type: application/json
 
-{ "username": "admin", "password": "admin123" }
+{ "username": "admin", "password": "<admin-password>" }
 ```
 
 Response:
@@ -170,7 +169,7 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, fingerprint, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip. Reports are read-only: school-wide overview/attendance/incident reports are administrator-only, trip history follows the normal trip reader scope, and child history is guardian-only.
 
-## Students and guardians (Phase 4)
+## Students and guardians
 
 Create a student:
 
@@ -204,7 +203,7 @@ List response shape (students and guardians are analogous):
 
 Each student response includes its guardian links; each guardian response includes linked student summaries. Deleting a record referenced by fingerprints, trips or events returns 409 rather than breaking referential integrity.
 
-## Fleet, drivers and routes (Phase 5)
+## Fleet, drivers and routes
 
 Register a bus and assign a driver:
 
@@ -244,7 +243,7 @@ Read scoping mirrors the people endpoints: admins see all buses/drivers/routes; 
 
 List responses use `{ items, total, limit, offset }` for buses, drivers and routes; nested driver/stop lists are plain arrays.
 
-## Student transport assignments (Phase 6)
+## Student transport assignments
 
 Assign a student to a route, optionally with a bus and pickup/dropoff stops:
 
@@ -268,7 +267,7 @@ Responses include nested `student`, `route`, `bus`, `pickup_stop` and `dropoff_s
 
 Admins see all assignments; guardians see only assignments for students linked through `StudentGuardian`; drivers receive 403. Updates revalidate all references, so changing a route requires stops from that route. Deleting an assignment is allowed and immediately removes it from route `student_count` and guardian bus/route scoping.
 
-## Trips (Phase 7)
+## Trips
 
 Schedule a trip by joining an existing route, bus and driver:
 
@@ -290,7 +289,7 @@ Responses include nested `route`, `bus` and `driver` summaries plus `status`, `s
 
 Lifecycle actions are separate POST endpoints. `start` accepts `scheduled` or `delayed`, sets `actual_start`, and returns 409 if the bus or driver already has another active trip. `complete` accepts only `active` and sets `actual_end`. `delay` accepts only `scheduled`; `cancel` accepts `scheduled` or `delayed`. Illegal transitions return 409. Admins may perform every action; drivers may act only on trips assigned to their profile. Guardians may read trips whose route is used by an active assignment for a linked child, but may not perform lifecycle actions.
 
-## Fingerprint enrolments (Phase 8)
+## Fingerprint enrolments
 
 Record only the sensor's matched template ID and enrolment metadata — never a fingerprint image or raw template data:
 
@@ -313,7 +312,7 @@ Content-Type: application/json
 
 List responses use `{ items, total, limit, offset }` and support `q` across student names/codes and template/device IDs plus `status` and `student_id` filters. Admins see all enrolments, guardians see only metadata for linked children, drivers receive 403, and anonymous callers receive 401. Deleting a student with enrolment metadata returns 409 until the enrolments are removed.
 
-## Boarding and exiting events (Phase 9)
+## Boarding and exiting events
 
 Record a boarding or exiting event; the trip supplies the bus:
 
@@ -347,7 +346,7 @@ Authorization: Bearer <token>
 
 Each item contains the student, assignment, pickup/dropoff stop, `boarding`/`exiting` events (or null) and a `state` of `pending`, `boarded` or `exited`, alongside `expected`, `boarded` and `exited` counts. Only active assignments effective on or before today, matching the trip's route and bus (or with no bus), are included; duplicate assignment history collapses to the newest per student. Void events are ignored. Manifest reads use the same role scoping as trip reads.
 
-## GPS positions and live fleet map (Phase 10)
+## GPS positions and fleet map
 
 Record a position with an explicit source:
 
@@ -377,9 +376,9 @@ GET /api/trips/1/track
 
 History responses use `{ items, total, limit, offset }` and are ordered newest first; `/latest` returns one newest position per visible bus with a `count`, and the trip track is ordered oldest first. Admins see all positions. Drivers see positions for buses assigned to them and may write only for those buses/trips. Guardians see only positions for buses linked through active transport assignments for their children. Anonymous callers receive 401; unauthorized writes receive 403.
 
-Authenticated hardware ingestion at `POST /api/devices/gps` is **not implemented yet** and remains part of the hardware phase. Until then, no position is live hardware data unless its `source` says `device`; the UI labels simulations as **DEMO MODE**.
+Authenticated hardware ingestion at `POST /api/devices/gps` is **not implemented yet**. Until then, no position is live hardware data unless its `source` says `device`; the UI labels simulations as **SIMULATION MODE**.
 
-## Guardian notifications (Phase 11)
+## Guardian notifications
 
 Notifications are created automatically for boarding/exiting events, trip start/complete/delay, incident reports and inspection discrepancies, or manually by an administrator:
 
@@ -407,7 +406,7 @@ POST /api/notifications/read-all
 
 Generated rows always store `delivery_status=simulated` because no SMS, e-mail or push provider is connected; the UI states this explicitly. Administrators see all rows and guardians see only their own inbox; drivers receive 403. Guardians may only change their own read state, while administrators can read the full delivery log.
 
-## Safety incidents and inspections (Phase 12)
+## Safety incidents and inspections
 
 Report an incident against a trip, a bus, or neither:
 
@@ -453,7 +452,7 @@ Content-Type: application/json
 
 The trip must be `completed` (409) and can have only one inspection (409). `GET /api/trips/1/inspection` returns 404 before it is recorded. `GET /api/inspections` supports `trip_id`, `driver_id` and `discrepancy_reported` filters; `PATCH /api/inspections/{id}` lets the assigned driver or an administrator correct the flags/notes. A reported discrepancy generates simulated guardian notifications for the trip's route and bus.
 
-## Operational reports and history (Phase 13)
+## Operational reports and history
 
 All report endpoints accept inclusive `since`/`until` calendar dates and return HTTP 422 when `since` is later than `until`. Reports never write data; they are projections over trips, boarding events, incidents, inspections and transport assignments. Numeric `limit` values are capped at 100.
 
@@ -473,7 +472,7 @@ GET /api/reports/children?limit=20                           (guardian)
 - **Expected passengers and child history use current active assignments**, not a historical snapshot. Later assignment changes can therefore change the reported count for past trips.
 - `overview`, `incidents` and `attendance` are administrator-only (403 for drivers/guardians); `trips` requires an authenticated trip reader; `children` is guardian-only.
 
-## Planned in later phases (not implemented)
+## Not implemented
 
 - `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - refresh tokens, logout/revocation and password reset

@@ -1,6 +1,6 @@
 """Create in-app notifications for guardians.
 
-There is no SMS, e-mail or push provider in the prototype. Every generated
+There is no SMS, e-mail or push provider connected. Every generated
 notification is therefore stored with ``delivery_status=simulated`` so the API
 and UI never pretend an external message was actually delivered.
 """

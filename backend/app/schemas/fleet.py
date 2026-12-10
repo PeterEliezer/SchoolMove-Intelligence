@@ -1,4 +1,4 @@
-"""Schemas for bus, driver and route management (Phase 5)."""
+"""Schemas for bus, driver and route management."""
 
 from datetime import date
 

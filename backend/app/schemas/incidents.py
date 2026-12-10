@@ -1,4 +1,4 @@
-"""Schemas for the safety centre and incident reporting (Phase 12)."""
+"""Schemas for the safety centre and incident reporting."""
 
 from datetime import datetime
 

@@ -1,4 +1,4 @@
-"""Schemas for student transport assignments (Phase 6)."""
+"""Schemas for student transport assignments."""
 
 from datetime import date
 

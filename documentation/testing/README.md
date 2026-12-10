@@ -1,4 +1,4 @@
-﻿# Testing (Phases 1â€”13)
+# Testing
 
 Latest verified totals: **93 backend tests passed**, **66 frontend tests passed across 13 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
@@ -19,7 +19,7 @@ npm run build
 - `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports phase 13 and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding, GPS, notifications, safety, reports, parent and driver available; hardware remains planned).
+- `GET /api/meta` reports the application version and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding, GPS, notifications, safety, reports, parent and driver available; hardware remains planned).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -33,7 +33,7 @@ npm run build
 - Deleting a record referenced by fingerprints, trips or events returns 409 and preserves referential integrity.
 - Bus CRUD: registration/device uniqueness, capacity validation, search/status/pagination and 409 when trips reference a bus.
 - Driver CRUD: driver-role user validation, unique codes, own-profile endpoint, search/status/pagination and 409 when trips reference a driver.
-- Busâ†”driver assignments: create, duplicate 409, listing and removal.
+- Bus-driver assignments: create, duplicate 409, listing and removal.
 - Route CRUD: unique names, search/status/pagination, ordered stops, coordinate/sequence validation, active student count and 409 when trips reference a route.
 - Stop updates/deletes, including 409 when a stop is used by a student transport assignment.
 - Fleet scoping: admins see all, drivers see only assigned buses/active routes, guardians see only buses/routes used by their children, and driver records are 403 for guardians.
@@ -43,7 +43,7 @@ npm run build
 - Assignment deletion and role scopes: admins manage all rows, guardians see only linked children, drivers get 403, and anonymous callers get 401.
 - Trip scheduling: nested route/bus/driver responses, `q`/`status`/`trip_type`/`driver_id`/`route_id`/`bus_id` filters, pagination and reference validation.
 - Trip updates: rescheduling/reassignment, extra/status fields and explicit nulls rejected, active reassignment conflict (409), and 404 for unknown ids.
-- Trip lifecycle: scheduled/delayed â†’ active â†’ completed, delay/cancel paths, illegal transitions (409) and the active bus/driver conflict guard.
+- Trip lifecycle: scheduled/delayed -> active -> completed, delay/cancel paths, illegal transitions (409) and the active bus/driver conflict guard.
 - Trip role scopes: admins manage all trips, drivers manage only their own, guardians see only linked children's routes, and anonymous callers get 401.
 - Fingerprint enrolment CRUD: nested student summaries, `q`/`status`/`student_id` filters, pagination and student reference validation.
 - Fingerprint validation: blank/extra fields rejected, template uniqueness per device including null devices, and student deletion blocked while enrolments exist.
@@ -72,7 +72,7 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 ## Frontend coverage
 
 - Foundation screen renders connected and error states using a mocked health response.
-- Login screen submits credentials, opens the workspace for the returned role (`guardian` â†’ `/parent`), shows a clear 401 message, and displays the backend phase.
+- Login screen submits credentials, opens the workspace for the returned role (`guardian` -> `/parent`), shows a clear 401 message, and displays the connected service version.
 - Role layouts render the administrator sidebar and driver/parent bottom navigation, and administrator navigation reaches the real reports, live-map and students screens instead of placeholders.
 - Admin students screen creates students, confirms deletion in two steps, and links a guardian from an expanded row.
 - Admin guardians screen creates guardians and displays their linked students.
@@ -87,7 +87,7 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Parent child cards show guardian-scoped fingerprint enrolment metadata and keep the child list visible when enrolment loading fails.
 - Admin boarding screen lists events with verification metadata, records manual events, and voids in two steps.
 - Driver passengers screen loads the active trip manifest and records boarding for a pending passenger.
-- Admin live map shows latest bus positions with source labels and the DEMO MODE/hardware-not-connected notice, and records a simulated position from the form.
+- Admin live map shows latest bus positions with source labels and the SIMULATION MODE/hardware-not-connected notice, and records a simulated position from the form.
 - Parent bus map shows guardian-scoped positions, source labels and an honest empty state when nothing has been reported.
 - Administrator safety centre triages an incident and audits inspections; the driver safety tab reports an incident and records an end-of-trip inspection from the checklist.
 - Administrator reports render trip/incident/attendance data and request 7/30-day presets; driver history shows trip KPIs and inspection backlog; guardian history shows each child's journeys and boarding state.
@@ -97,6 +97,6 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 
 Frontend tests mock the Axios layer; they verify UI behaviour and API contract usage, not a live backend round trip. Leaflet is mocked in page tests, so map rendering itself is verified by the production build rather than in jsdom.
 
-## Not yet tested (later phases)
+## Not yet tested
 
-GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections and reports are now covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed in this phase.
+GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections and reports are covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed.

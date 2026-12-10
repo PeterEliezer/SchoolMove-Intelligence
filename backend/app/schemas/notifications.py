@@ -1,4 +1,4 @@
-"""Schemas for the guardian notification inbox (Phase 11)."""
+"""Schemas for the guardian notification inbox."""
 
 from datetime import datetime
 

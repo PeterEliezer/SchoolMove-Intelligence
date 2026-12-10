@@ -1,8 +1,8 @@
-"""GPS position ingestion, history and the live fleet map (Phase 10).
+"""GPS position ingestion, history and the live fleet map.
 
 Positions are explicit about their source (`device`, `simulation` or `manual`),
-so simulated demo data is never presented as live hardware. Authenticated device
-ingestion (`POST /api/devices/gps`) arrives with the hardware phase and will use
+so simulated data is never presented as live hardware. Authenticated device
+ingestion (`POST /api/devices/gps`) is not implemented yet and will use
 the same validation and storage.
 """
 

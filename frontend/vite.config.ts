@@ -9,6 +9,16 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-maps': ['leaflet', 'react-leaflet'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

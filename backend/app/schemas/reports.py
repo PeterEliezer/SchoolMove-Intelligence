@@ -1,4 +1,4 @@
-"""Schemas for operational reports and history (Phase 13)."""
+"""Schemas for operational reports and history."""
 
 from datetime import date, datetime
 

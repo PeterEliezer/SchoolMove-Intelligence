@@ -57,7 +57,7 @@ export const adminNavGroups: NavGroup[] = [
   {
     label: 'MONITORING',
     items: [
-      { to: '/admin/live-map', label: 'Live fleet map', icon: MapPinned, moduleKey: 'gps' },
+      { to: '/admin/live-map', label: 'Fleet map', icon: MapPinned, moduleKey: 'gps' },
       { to: '/admin/safety', label: 'Safety center', icon: ShieldCheck, moduleKey: 'safety' },
       { to: '/admin/notifications', label: 'Notifications', icon: Bell, moduleKey: 'notifications' },
     ],

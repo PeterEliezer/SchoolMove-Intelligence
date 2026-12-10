@@ -218,8 +218,7 @@ export default function ParentChildrenPage() {
       )}
 
       <p className="text-xs text-slate-500">
-        Live transport status, bus location and trip alerts arrive with event processing and GPS in
-        later phases.
+        Bus location is available on the Bus map, and trip alerts appear in Alerts.
       </p>
     </>
   )

@@ -49,7 +49,7 @@ function sourceTone(source: GpsSource): 'green' | 'amber' | 'teal' {
 }
 
 function sourceLabel(source: GpsSource): string {
-  return source === 'simulation' ? 'DEMO · simulation' : source
+  return source === 'simulation' ? 'simulated' : source
 }
 
 interface SelectFieldProps {
@@ -87,7 +87,7 @@ function SelectField({
   )
 }
 
-/** Administrator live fleet map: latest positions plus manual/simulated reporting. */
+/** Administrator fleet map: latest positions plus manual/simulated reporting. */
 export default function AdminLiveMapPage() {
   const { notify } = useToast()
   const [positions, setPositions] = useState<GpsPosition[]>([])
@@ -166,7 +166,7 @@ export default function AdminLiveMapPage() {
   return (
     <>
       <PageHeader
-        title="Live fleet map"
+        title="Fleet map"
         subtitle="Latest reported bus positions, labelled by data source"
         actions={
           <div className="flex gap-2">
@@ -187,7 +187,7 @@ export default function AdminLiveMapPage() {
 
       <Card className="border-brand-amber/30 bg-brand-amber/10 p-4">
         <p className="text-xs text-navy">
-          <strong>DEMO MODE</strong> · No GPS hardware is connected. Positions are recorded
+          <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are recorded
           manually or simulated and every row is labelled with its source; nothing here is live
           vehicle tracking yet.
         </p>
@@ -282,7 +282,7 @@ export default function AdminLiveMapPage() {
             </div>
             <p className="text-xs text-slate-500 sm:col-span-2">
               Administrators can record any bus. Drivers record positions for their own bus or
-              trip through the API. Simulation rows are always labelled DEMO.
+              trip through the API. Simulated rows are always labelled as simulated.
             </p>
           </form>
         </Card>

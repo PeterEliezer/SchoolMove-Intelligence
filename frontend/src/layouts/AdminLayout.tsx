@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import { AppLogo } from '../components/AppLogo'
-import { DemoBanner } from '../components/DemoBanner'
+import { SimulationBanner } from '../components/SimulationBanner'
 import { Badge, buttonClasses } from '../components/ui'
 import { useToast } from '../components/ui'
 import { adminNavGroups, adminNavItems } from '../config/navigation'
@@ -136,7 +136,7 @@ export function AdminLayout() {
         </header>
 
         <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
-          <DemoBanner context="Administrator workspace shell" />
+          <SimulationBanner context="Administrator workspace shell" />
           <div key={location.pathname} className="animate-page-in space-y-5">
             <Outlet />
           </div>

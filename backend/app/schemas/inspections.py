@@ -1,4 +1,4 @@
-"""Schemas for end-of-trip bus inspections (Phase 12)."""
+"""Schemas for end-of-trip bus inspections."""
 
 from datetime import datetime
 

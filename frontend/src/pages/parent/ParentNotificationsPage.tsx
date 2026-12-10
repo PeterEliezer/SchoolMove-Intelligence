@@ -9,7 +9,7 @@ import {
   LogOut,
   MailOpen,
 } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Button,
   Card,
@@ -137,7 +137,7 @@ export default function ParentNotificationsPage() {
   return (
     <>
       <PageHeader title="Alerts" subtitle="Journey updates for your children" />
-      <DemoBanner context="Guardian alert inbox" />
+      <SimulationBanner context="Guardian alert inbox" />
 
       {error && (
         <p
@@ -182,8 +182,7 @@ export default function ParentNotificationsPage() {
           }
         />
         <p className="mt-3 text-[11px] text-[var(--text-muted)]">
-          Delivery is simulated in-app: no SMS, e-mail or push provider is connected
-          in this prototype.
+          Delivery is simulated in-app: no SMS, e-mail or push provider is connected.
         </p>
       </Card>
 

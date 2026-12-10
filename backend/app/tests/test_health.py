@@ -1,7 +1,6 @@
-"""Phase 1 smoke tests for the API foundation."""
+"""Smoke tests for the API foundation."""
 
 from app.core.config import get_settings
-from app.core.version import CURRENT_PHASE
 
 
 def test_api_health_reports_sqlite_ok(client):
@@ -10,7 +9,8 @@ def test_api_health_reports_sqlite_ok(client):
 
     body = response.json()
     assert body["status"] == "ok"
-    assert body["phase"] == CURRENT_PHASE
+    assert body["version"] == get_settings().version
+    assert "phase" not in body
     assert body["hardware_connected"] is False
     assert body["database"]["status"] == "ok"
     assert body["database"]["backend"] == "sqlite"

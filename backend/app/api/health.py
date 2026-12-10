@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
-from app.core.version import CURRENT_PHASE
 from app.database.session import get_db
 from app.schemas.health import DatabaseStatus, HealthResponse
 
@@ -35,7 +34,6 @@ def health(
         status="ok" if database.status == "ok" else "degraded",
         app=settings.app_name,
         version=settings.version,
-        phase=CURRENT_PHASE,
         timestamp=datetime.now(timezone.utc),
         database=database,
     )

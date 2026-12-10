@@ -1,4 +1,4 @@
-"""Tests for operational reports and role-scoped history (Phase 13)."""
+"""Tests for operational reports and role-scoped history."""
 
 from datetime import date, datetime, timedelta
 

@@ -1,4 +1,4 @@
-"""Schemas for GPS positions and the live fleet map (Phase 10)."""
+"""Schemas for GPS positions and the live fleet map."""
 
 from datetime import datetime
 
@@ -30,7 +30,7 @@ class GpsPositionResponse(BaseModel):
 
 
 class GpsPositionCreate(BaseModel):
-    """A single reported position. Hardware auth arrives in a later phase."""
+    """A single reported position. Hardware authentication is not implemented yet."""
 
     model_config = ConfigDict(extra="forbid")
 

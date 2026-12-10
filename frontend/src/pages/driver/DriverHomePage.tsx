@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BusFront, CalendarDays, ClipboardList, ShieldAlert, Users } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import { Badge, buttonClasses, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
 import { describeFleetError, listBuses } from '../../services/fleet'
 import { describeTripsError, listTrips } from '../../services/trips'
@@ -82,14 +82,14 @@ export default function DriverHomePage() {
     {
       label: 'Students onboard',
       value: '—',
-      detail: 'Passenger tracking arrives in Phase 9',
+      detail: 'Open the passenger manifest for the current count',
     },
   ]
 
   return (
     <>
       <PageHeader title="Driver home" subtitle="Your transport duties at a glance" />
-      <DemoBanner context="Driver home screen" />
+      <SimulationBanner context="Driver home screen" />
 
       <Card className="p-5">
         <div className="flex items-center justify-between">
@@ -97,7 +97,6 @@ export default function DriverHomePage() {
             <BusFront size={18} className="text-teal" aria-hidden="true" />
             <h2 className="text-sm font-semibold">Current assignment</h2>
           </div>
-          <Badge tone="amber">PHASE 12</Badge>
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-4">
           {assignments.map((item) => (
@@ -118,7 +117,9 @@ export default function DriverHomePage() {
             <BusFront size={18} className="text-teal" aria-hidden="true" />
             <h2 className="text-sm font-semibold">My assigned buses</h2>
           </div>
-          <Badge tone="green">PHASE 5</Badge>
+          <Badge tone={buses.length > 0 ? 'green' : 'amber'}>
+            {buses.length > 0 ? `${buses.length} active` : 'None active'}
+          </Badge>
         </div>
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
@@ -158,7 +159,9 @@ export default function DriverHomePage() {
             <CalendarDays size={18} className="text-teal" aria-hidden="true" />
             <h2 className="text-sm font-semibold">Current trip</h2>
           </div>
-          <Badge tone="teal">PHASE 7</Badge>
+          <Badge tone={headlineTrip ? tripTone(headlineTrip.status) : 'amber'}>
+            {headlineTrip ? headlineTrip.status : 'None scheduled'}
+          </Badge>
         </div>
         {tripsLoading ? (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">

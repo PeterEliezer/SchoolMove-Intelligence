@@ -121,7 +121,7 @@ const notification: AppNotification = {
   read_at: null,
   guardian: {
     id: 5,
-    name: 'Demo Parent',
+    name: 'Test Parent',
     phone: '0788000100',
     email: 'parent@example.test',
   },

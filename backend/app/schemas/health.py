@@ -16,10 +16,9 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     app: str
     version: str
-    phase: int = Field(description="Current implementation phase")
     timestamp: datetime
     database: DatabaseStatus
     hardware_connected: bool = Field(
         default=False,
-        description="Always false in Phase 1; hardware is not connected in this prototype.",
+        description="True only when vehicle hardware is connected; false in the current release.",
     )

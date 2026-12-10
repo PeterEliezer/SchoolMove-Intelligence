@@ -146,7 +146,7 @@ const attendanceReport: AttendanceReport = {
     {
       student: {
         id: 1,
-        student_code: 'DEMO-001',
+        student_code: 'STU-001',
         first_name: 'Aline',
         last_name: 'Uwimana',
         class_name: 'P4',
@@ -170,7 +170,7 @@ const childrenHistory: ChildrenHistory = {
     {
       student: {
         id: 1,
-        student_code: 'DEMO-001',
+        student_code: 'STU-001',
         first_name: 'Aline',
         last_name: 'Uwimana',
         class_name: 'P4',

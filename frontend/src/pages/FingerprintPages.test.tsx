@@ -70,7 +70,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 8 fingerprint screens', () => {
+describe('Fingerprint screens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listEnrollments).mockResolvedValue(enrollmentList([enrollment]))

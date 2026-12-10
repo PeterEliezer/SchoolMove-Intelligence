@@ -65,6 +65,14 @@ vi.mock('../services/gps', () => ({
   listGpsPositions: vi.fn(),
   recordGpsPosition: vi.fn(),
 }))
+vi.mock('../services/notifications', () => ({
+  createNotification: vi.fn(),
+  describeNotificationsError: vi.fn((error: unknown) => String(error)),
+  getNotification: vi.fn(),
+  listNotifications: vi.fn().mockResolvedValue({ items: [], total: 0, unread: 0 }),
+  markAllNotificationsRead: vi.fn(),
+  setNotificationRead: vi.fn(),
+}))
 vi.mock('../services/reports', () => ({
   describeReportsError: vi.fn((error: unknown) => String(error)),
   getAttendanceReport: vi.fn().mockResolvedValue({
@@ -137,27 +145,24 @@ vi.mock('../pages/LoginPage', () => ({
 
 const meta: MetaResponse = {
   app: 'SchoolMove Intelligence API',
-  version: '0.1.0',
-  phase: 10,
-  phase_name: 'GPS positions and live fleet map',
+  version: '1.0.0',
   modules: [
-    { key: 'ui', name: 'UI foundation', phase: 2, status: 'available' },
-    { key: 'students', name: 'Student management', phase: 4, status: 'available' },
-    { key: 'guardians', name: 'Guardian management', phase: 4, status: 'available' },
-    { key: 'fingerprint', name: 'Fingerprint enrolment', phase: 8, status: 'available' },
-    { key: 'fleet', name: 'Fleet management', phase: 5, status: 'available' },
-    { key: 'drivers', name: 'Driver management', phase: 5, status: 'available' },
-    { key: 'routes', name: 'Route management', phase: 5, status: 'available' },
+    { key: 'ui', name: 'UI foundation', status: 'available' },
+    { key: 'students', name: 'Student management', status: 'available' },
+    { key: 'guardians', name: 'Guardian management', status: 'available' },
+    { key: 'fingerprint', name: 'Fingerprint enrolment', status: 'available' },
+    { key: 'fleet', name: 'Fleet management', status: 'available' },
+    { key: 'drivers', name: 'Driver management', status: 'available' },
+    { key: 'routes', name: 'Route management', status: 'available' },
     {
       key: 'assignments',
       name: 'Student transport assignment management',
-      phase: 6,
       status: 'available',
     },
-    { key: 'trips', name: 'Trip management', phase: 7, status: 'available' },
-    { key: 'boarding', name: 'Boarding and exiting', phase: 9, status: 'available' },
-    { key: 'gps', name: 'GPS and live map', phase: 10, status: 'available' },
-    { key: 'reports', name: 'Reports', phase: 13, status: 'available' },
+    { key: 'trips', name: 'Trip management', status: 'available' },
+    { key: 'boarding', name: 'Boarding and exiting', status: 'available' },
+    { key: 'gps', name: 'GPS and live map', status: 'available' },
+    { key: 'reports', name: 'Reports', status: 'available' },
   ],
 }
 
@@ -199,21 +204,21 @@ describe('Role layouts and guard', () => {
     expect(
       await screen.findByRole('navigation', { name: 'Administrator navigation' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Live fleet map' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Fleet map' })).toBeInTheDocument()
     expect(
       (await screen.findAllByRole('heading', { name: 'Reports' })).length,
     ).toBeGreaterThan(0)
     expect(await screen.findByText('Trip history')).toBeInTheDocument()
   })
 
-  it('opens the real live fleet map instead of a placeholder', async () => {
+  it('opens the real fleet map instead of a placeholder', async () => {
     mockSession('admin')
     renderApp('/admin/live-map')
 
     expect(
-      (await screen.findAllByRole('heading', { name: 'Live fleet map' })).length,
+      (await screen.findAllByRole('heading', { name: 'Fleet map' })).length,
     ).toBeGreaterThan(0)
-    expect(screen.getByText(/DEMO MODE/)).toBeInTheDocument()
+    expect(screen.getByText(/SIMULATION MODE/)).toBeInTheDocument()
     expect(await screen.findByTestId('fleet-map')).toBeInTheDocument()
   })
 

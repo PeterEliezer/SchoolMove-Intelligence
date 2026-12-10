@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, MapPinned, Users } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Badge,
   buttonClasses,
@@ -58,7 +58,7 @@ export default function ParentHomePage() {
   return (
     <>
       <PageHeader title="My children" subtitle="Transport status and alerts" />
-      <DemoBanner context="Parent home screen" />
+      <SimulationBanner context="Parent home screen" />
 
       <Card>
         {error ? (

@@ -10,7 +10,6 @@ from app.api.health import health
 from app.api.router import router as api_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
-from app.core.version import CURRENT_PHASE
 from app.database.session import get_db
 
 settings = get_settings()
@@ -20,9 +19,7 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info(
-        "Starting %s v%s (phase %s)", settings.app_name, settings.version, CURRENT_PHASE
-    )
+    logger.info("Starting %s v%s", settings.app_name, settings.version)
     logger.info("Database: %s", settings.database_url)
     yield
     logger.info("Application shutdown complete")

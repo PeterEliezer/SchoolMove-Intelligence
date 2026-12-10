@@ -1,4 +1,4 @@
-"""Boarding and exiting events with a trip passenger manifest (Phase 9).
+"""Boarding and exiting events with a trip passenger manifest.
 
 Events are recorded manually by an administrator or the trip's assigned driver,
 or with `verification_method=fingerprint` after checking that the student has an

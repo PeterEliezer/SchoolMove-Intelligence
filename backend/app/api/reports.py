@@ -1,4 +1,4 @@
-"""Operational reports and history feeds (Phase 13).
+"""Operational reports and history feeds.
 
 Reports are read-only projections over the existing tables. They never create
 records and they reuse the same role-scoping helpers as the live screens:

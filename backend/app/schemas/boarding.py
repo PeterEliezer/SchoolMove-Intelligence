@@ -1,4 +1,4 @@
-"""Schemas for boarding and exiting events (Phase 9)."""
+"""Schemas for boarding and exiting events."""
 
 from datetime import datetime
 from typing import Literal

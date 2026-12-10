@@ -130,7 +130,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 9 boarding screens', () => {
+describe('Boarding screens', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(listBoardingEvents).mockResolvedValue(eventList([event]))

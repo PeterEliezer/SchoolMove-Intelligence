@@ -14,14 +14,13 @@ vi.mock('./services/api', () => ({
 const healthyResponse: HealthResponse = {
   status: 'ok',
   app: 'SchoolMove Intelligence API',
-  version: '0.1.0',
-  phase: 1,
+  version: '1.0.0',
   timestamp: '2026-01-01T00:00:00Z',
   database: { status: 'ok', backend: 'sqlite', detail: 'connection verified' },
   hardware_connected: false,
 }
 
-describe('Phase 1 foundation screen', () => {
+describe('System status screen', () => {
   beforeEach(() => {
     vi.mocked(getHealth).mockReset()
   })

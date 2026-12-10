@@ -127,7 +127,7 @@ function renderPage(page: ReactNode) {
   )
 }
 
-describe('Phase 5 fleet screens', () => {
+describe('Fleet screens', () => {
   beforeEach(() => {
     vi.mocked(listBuses).mockReset().mockResolvedValue({
       items: [bus],

@@ -1,12 +1,14 @@
-"""Create development-only demo users in the local SQLite database.
+"""Create local development accounts in the SQLite database.
 
 Run from the backend directory:
-    .\\.venv\\Scripts\\python.exe scripts\\seed_demo_users.py
+    .\\.venv\\Scripts\\python.exe scripts\\seed_dev_users.py
 
-Existing usernames are never overwritten. This script is for local prototyping;
-do not use these accounts or data in any real deployment.
+Existing usernames are never overwritten. A one-time password is generated for
+each new account and printed once. These accounts are for local development only;
+use administrator-created accounts in any real deployment.
 """
 
+import secrets
 import sys
 from pathlib import Path
 
@@ -19,20 +21,21 @@ from app.database.session import SessionLocal  # noqa: E402
 from app.models.common import UserRole  # noqa: E402
 from app.models.user import User  # noqa: E402
 
-DEMO_USERS = [
-    ("admin", "admin@schoolmove.local", "admin123", UserRole.ADMIN),
-    ("driver", "driver@schoolmove.local", "driver123", UserRole.DRIVER),
-    ("parent", "parent@schoolmove.local", "parent123", UserRole.GUARDIAN),
+DEV_USERS = [
+    ("admin", "admin@schoolmove.local", UserRole.ADMIN),
+    ("driver", "driver@schoolmove.local", UserRole.DRIVER),
+    ("parent", "parent@schoolmove.local", UserRole.GUARDIAN),
 ]
 
 
 def main() -> None:
     created = 0
     with SessionLocal() as db:
-        for username, email, password, role in DEMO_USERS:
+        for username, email, role in DEV_USERS:
             if db.scalar(select(User).where(User.username == username)) is not None:
                 print(f"skip    {username} (already exists)")
                 continue
+            password = secrets.token_urlsafe(12)
             db.add(
                 User(
                     username=username,
@@ -43,9 +46,9 @@ def main() -> None:
                 )
             )
             created += 1
-            print(f"created {username} / {password} ({role.value})")
+            print(f"created {username:8} ({role.value:12}) password: {password}")
         db.commit()
-    print(f"Done. {created} demo user(s) created.")
+    print(f"Done. {created} local account(s) created. Record the passwords now; they are shown only once.")
 
 
 if __name__ == "__main__":

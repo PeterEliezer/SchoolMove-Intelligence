@@ -3,19 +3,12 @@ import { AxiosError } from 'axios'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { AppLogo } from '../components/AppLogo'
-import { DemoBanner } from '../components/DemoBanner'
 import { Badge, Button, Card, Field, Spinner, useToast } from '../components/ui'
 import { useAuth } from '../features/auth/AuthContext'
 import { ThemeToggle } from '../features/theme/ThemeContext'
 import { useMeta } from '../hooks/useMeta'
 import { describeApiError } from '../services/api'
 import { appRoleFor } from '../types/auth'
-
-const demoAccounts = [
-  { username: 'admin', password: 'admin123', label: 'Administrator' },
-  { username: 'driver', password: 'driver123', label: 'Driver' },
-  { username: 'parent', password: 'parent123', label: 'Parent' },
-]
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
@@ -66,10 +59,10 @@ export default function LoginPage() {
           <div className="mt-8 grid grid-cols-3 gap-4 border-t border-white/10 pt-6 text-xs text-slate-300">
             <div><p className="text-lg font-bold text-white">Admin</p>Fleet command</div>
             <div><p className="text-lg font-bold text-white">Driver</p>Safe trip control</div>
-            <div><p className="text-lg font-bold text-white">Parent</p>Live child status</div>
+            <div><p className="text-lg font-bold text-white">Parent</p>Journey updates</div>
           </div>
         </div>
-        <p className="text-xs text-slate-400">Musanze District, Rwanda · Prototype build</p>
+        <p className="text-xs text-slate-400">Musanze District, Rwanda</p>
       </section>
 
       <section className="relative flex items-center justify-center px-4 py-10 sm:px-8">
@@ -80,7 +73,6 @@ export default function LoginPage() {
           <div className="lg:hidden">
             <AppLogo />
           </div>
-          <DemoBanner context="Sign in screen" />
 
           <Card className="p-6 sm:p-8">
             <div className="flex items-center justify-between">
@@ -132,35 +124,22 @@ export default function LoginPage() {
                 )}
               </Button>
             </form>
-
-            <details className="mt-5 rounded-xl border border-slate-200 bg-canvas px-3 py-2 text-xs text-slate-600">
-              <summary className="cursor-pointer font-semibold">Local demo accounts</summary>
-              <ul className="mt-2 space-y-1">
-                {demoAccounts.map((account) => (
-                  <li key={account.username}>
-                    {account.label}: <code>{account.username}</code> /{' '}
-                    <code>{account.password}</code>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-slate-500">Development only — never use these in deployment.</p>
-            </details>
           </Card>
 
           <div className="flex items-center justify-between text-xs text-slate-500">
             {meta.kind === 'loading' && (
               <span className="inline-flex items-center gap-2">
-                <Spinner /> Contacting backend…
+                <Spinner /> Contacting service…
               </span>
             )}
             {meta.kind === 'success' && (
               <span>
-                Backend phase {meta.data.phase} · {meta.data.phase_name}
+                Service online · v{meta.data.version}
               </span>
             )}
             {meta.kind === 'error' && <span className="text-brand-red">{meta.message}</span>}
             <Link to="/" className="font-semibold text-teal hover:underline">
-              Foundation check
+              System status
             </Link>
           </div>
         </div>

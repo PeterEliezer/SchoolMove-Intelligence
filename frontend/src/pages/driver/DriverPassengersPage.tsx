@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ClipboardList, Fingerprint, LogIn, LogOut, Users } from 'lucide-react'
-import { DemoBanner } from '../../components/DemoBanner'
+import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Badge,
   Button,
@@ -125,7 +125,7 @@ export default function DriverPassengersPage() {
   return (
     <>
       <PageHeader title="Passengers" subtitle="Trip manifest with boarding and exiting events" />
-      <DemoBanner context="Driver passenger manifest" />
+      <SimulationBanner context="Driver passenger manifest" />
 
       {error && (
         <p role="alert" className="mb-3 rounded-xl bg-brand-red/10 px-4 py-3 text-xs font-medium text-brand-red">
