@@ -210,8 +210,9 @@ Copy-Item .env.example .env
 
 Key settings:
 
-- `DATABASE_URL` - absolute path to `backend/schoolmove.db`
-- `CORS_ORIGINS` - `http://127.0.0.1:5173,http://localhost:5173`
+- `DATABASE_URL` - absolute path to `backend/schoolmove.db`; use `sqlite:////data/schoolmove.db` when a hosted volume is mounted at `/data`
+- `CORS_ORIGINS` - `http://127.0.0.1:5173,http://localhost:5173`; set to your deployed frontend origin in production
+- `CORS_ORIGIN_REGEX` - optional regex for dynamic origins such as Vercel preview deployments
 - `SECRET_KEY` - JWT signing key (replace with a long random value before deployment; changing it invalidates existing tokens)
 - `ACCESS_TOKEN_EXPIRE_MINUTES` - access token lifetime, default 60
 - `APP_NAME` and `VERSION` - reported by `/api/health` and `/api/meta`
@@ -243,6 +244,26 @@ The backend suite covers authentication, role scoping, business endpoints and re
 
 ---
 
+## Deploying
+
+The app is a responsive web frontend plus a REST backend, so it can be hosted and
+opened from a real phone browser with no app store involved. The repository ships
+everything needed:
+
+- `Dockerfile`, `.dockerignore`, `railway.json`, `render.yaml` - backend image and
+  hosting configuration (Railway recommended, with a persistent volume for SQLite)
+- `frontend/vercel.json` - Vercel build and single-page-app routing
+
+Short version: deploy the backend first, then the frontend with
+`VITE_API_BASE_URL` pointing at it, then set the backend `CORS_ORIGINS` to the
+frontend URL. Full step-by-step instructions, environment variables, seeding and
+troubleshooting are in [`documentation/deployment/README.md`](documentation/deployment/README.md).
+
+Hosting does not change the hardware status: GPS and fingerprint events remain
+manual or simulated, and the UI keeps labelling them as such.
+
+---
+
 ## Project structure
 
 ```text
@@ -268,8 +289,10 @@ SchoolMove_Intelligence/
 |   |   `-- test/           # Vitest setup
 |   `-- ...
 |-- hardware/               # ESP32 / fingerprint / GPS / simulator notes
-|-- documentation/          # architecture, API, hardware, testing docs
+|-- documentation/          # architecture, API, hardware, testing, deployment docs
 |-- scripts/                # Windows setup and run scripts
+|-- Dockerfile              # backend production image
+|-- railway.json / render.yaml
 `-- .env.example
 ```
 

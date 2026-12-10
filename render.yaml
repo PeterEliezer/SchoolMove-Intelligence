@@ -1,0 +1,26 @@
+# Render blueprint for the FastAPI backend.
+#
+# Note: a persistent disk (needed to keep SQLite data across deploys) requires a
+# paid instance type. On the free plan the filesystem is ephemeral, so records
+# would be lost on every redeploy or restart. Railway is the simpler free-ish
+# option for this app; see documentation/deployment/README.md.
+services:
+  - type: web
+    name: schoolmove-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    plan: starter
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:////data/schoolmove.db
+      - key: CORS_ORIGINS
+        sync: false
+    disk:
+      name: schoolmove-data
+      mountPath: /data
+      sizeGB: 1
