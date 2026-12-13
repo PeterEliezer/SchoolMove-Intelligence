@@ -21,6 +21,10 @@ dist/
 .env
 backend/.env
 frontend/.env
+hardware/esp32/include/config.h
+
+# PlatformIO build output
+hardware/esp32/.pio/
 
 # Editors and OS
 .idea/

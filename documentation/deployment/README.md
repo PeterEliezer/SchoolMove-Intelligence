@@ -96,6 +96,7 @@ Keep this string private; it is the database password.
    | `DATABASE_URL` | the Neon connection string |
    | `CORS_ORIGINS` | `https://<your-app>.vercel.app` (set after step 3) |
    | `CORS_ORIGIN_REGEX` | `^https://.*\.vercel\.app$` (optional, for previews) |
+   | `DEVICE_PROVISIONING_KEY` | long random string, only if devices self-register |
    | `SEED_ON_START` | `1` for the first deploy |
 
    Generate a secret key locally:
@@ -207,6 +208,8 @@ Because Railway has SSH/shell access, you can also run
 - [ ] `SEED_ON_START` is turned off after the first deploy.
 - [ ] Sample/real children's data is not loaded for a public demo.
 - [ ] `DATABASE_URL` uses `sslmode=require` (Neon provides this).
+- [ ] `DEVICE_PROVISIONING_KEY` is long and random, or left empty and devices
+      are registered by an administrator instead.
 - [ ] Only one backend instance runs (free plan is single-instance).
 - [ ] You have a way to back up Neon data before destructive changes.
 - [ ] Access tokens are stored in browser `localStorage`; treat this as a pilot
@@ -229,9 +232,38 @@ Because Railway has SSH/shell access, you can also run
 
 ---
 
+## Connecting hardware to the hosted backend
+
+The device API works the same locally and on Render. Registering a unit does not
+require a redeploy:
+
+1. Set `DEVICE_PROVISIONING_KEY` on Render to a long random value (or register
+   with an administrator login instead), and restart the service.
+2. Register the device with `POST /api/devices/register` and assign its bus.
+3. Put the returned `smd_...` token and the `https://...onrender.com` base URL
+   into the firmware `include/config.h`, then flash the board.
+4. Confirm `GET /api/health` reports `hardware_connected: true` and
+   `devices_online: 1` after the first heartbeat, within
+   `DEVICE_HEARTBEAT_TIMEOUT_SECONDS` (default 180 s).
+
+The Render free instance sleeps when idle. The firmware allows 25 s per request
+and retries; a cold start can take close to a minute, so the first heartbeat
+after a sleep may fail and succeed on the next one. The fingerprint sensor and
+GPS still work locally while the backend wakes, and the device buffers up to 20
+GPS fixes.
+
+HTTPS is used automatically when the firmware base URL starts with `https://`.
+The pilot firmware calls `setInsecure()`; install a CA certificate before real
+child data is handled.
+
+Full wiring, API contracts and troubleshooting are in
+[`documentation/hardware/README.md`](../hardware/README.md).
+
 ## What is still simulated
 
-Hosting does not change the hardware story: no GPS, fingerprint or device
-ingestion is connected. `/api/health` reports `hardware_connected: false`, GPS
-positions are manual or simulated, and the UI labels them accordingly. Hosting
-makes the software testable on real phones; it does not make the tracking live.
+Device ingestion is implemented, but a deployment only shows live telemetry
+after a physical unit is provisioned and heartbeating. Until then
+`/api/health` reports `hardware_connected: false`, GPS positions are manual or
+simulated, and the UI labels them accordingly. Guardian notifications remain
+in-app only and are marked `simulated`. Hosting makes the software testable on
+real phones; it does not by itself make the tracking live.

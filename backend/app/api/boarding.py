@@ -25,13 +25,10 @@ from app.database.session import get_db
 from app.models.bus import Bus
 from app.models.common import (
     AssignmentStatus,
-    EnrollmentStatus,
     EventStatus,
     EventType,
-    TripStatus,
-    VerificationMethod,
 )
-from app.models.events import BoardingEvent, FingerprintEnrollment
+from app.models.events import BoardingEvent
 from app.models.route import Route, StudentTransportAssignment
 from app.models.student import Student
 from app.models.trip import Trip
@@ -43,90 +40,17 @@ from app.schemas.boarding import (
     BoardingEventUpdate,
     PassengerManifestResponse,
 )
-from app.services.boarding import event_to_response, manifest_entry_to_response
-from app.services.notifications import notify_boarding_event
+from app.services.boarding import (
+    active_boarding_event,
+    active_exiting_event,
+    event_to_response,
+    manifest_entry_to_response,
+    record_boarding_event,
+    resolve_device_id,
+)
 from app.services.trips import trip_to_response
 
 router = APIRouter(tags=["boarding"])
-
-
-def _student_or_422(db: Session, student_id: int) -> Student:
-    student = db.get(Student, student_id)
-    if student is None:
-        raise HTTPException(status_code=422, detail="student_id must reference a student")
-    return student
-
-
-def _require_active_assignment(db: Session, trip: Trip, student_id: int) -> None:
-    """Only students assigned to this trip's route and bus belong on the manifest."""
-    assignment = db.scalar(
-        select(StudentTransportAssignment).where(
-            StudentTransportAssignment.student_id == student_id,
-            StudentTransportAssignment.route_id == trip.route_id,
-            StudentTransportAssignment.status == AssignmentStatus.ACTIVE,
-            or_(
-                StudentTransportAssignment.bus_id.is_(None),
-                StudentTransportAssignment.bus_id == trip.bus_id,
-            ),
-        )
-    )
-    if assignment is None:
-        raise HTTPException(
-            status_code=422,
-            detail="student_id must have an active assignment on this trip's route and bus",
-        )
-
-
-def _resolve_device_id(
-    db: Session,
-    student_id: int,
-    method: VerificationMethod,
-    device_id: str | None,
-) -> str | None:
-    cleaned = device_id.strip() if isinstance(device_id, str) else None
-    cleaned = cleaned or None
-    if method is not VerificationMethod.FINGERPRINT:
-        return cleaned
-
-    query = select(FingerprintEnrollment).where(
-        FingerprintEnrollment.student_id == student_id,
-        FingerprintEnrollment.status == EnrollmentStatus.ENROLLED,
-    )
-    if cleaned is not None:
-        query = query.where(FingerprintEnrollment.sensor_device_id == cleaned)
-    enrollment = db.scalar(query.order_by(FingerprintEnrollment.id))
-    if enrollment is None:
-        raise HTTPException(
-            status_code=422,
-            detail="Fingerprint verification requires an enrolled template for this student and device",
-        )
-    return cleaned or enrollment.sensor_device_id
-
-
-def _active_boarding(
-    db: Session, student_id: int, trip_id: int
-) -> BoardingEvent | None:
-    return db.scalar(
-        select(BoardingEvent).where(
-            BoardingEvent.student_id == student_id,
-            BoardingEvent.trip_id == trip_id,
-            BoardingEvent.event_type == EventType.BOARDING,
-            BoardingEvent.status != EventStatus.VOID,
-        )
-    )
-
-
-def _active_exiting(
-    db: Session, student_id: int, trip_id: int
-) -> BoardingEvent | None:
-    return db.scalar(
-        select(BoardingEvent).where(
-            BoardingEvent.student_id == student_id,
-            BoardingEvent.trip_id == trip_id,
-            BoardingEvent.event_type == EventType.EXITING,
-            BoardingEvent.status != EventStatus.VOID,
-        )
-    )
 
 
 def _record_event(
@@ -137,58 +61,16 @@ def _record_event(
 ) -> BoardingEventResponse:
     trip = get_visible_trip(db, payload.trip_id, user)
     require_trip_manager(db, trip, user)
-    if trip.status is not TripStatus.ACTIVE:
-        raise HTTPException(
-            status_code=409,
-            detail="Boarding and exiting events can only be recorded on an active trip",
-        )
-
-    _student_or_422(db, payload.student_id)
-    _require_active_assignment(db, trip, payload.student_id)
-
-    existing = db.scalar(
-        select(BoardingEvent).where(
-            BoardingEvent.student_id == payload.student_id,
-            BoardingEvent.trip_id == trip.id,
-            BoardingEvent.event_type == event_type,
-        )
-    )
-    if existing is not None:
-        raise HTTPException(
-            status_code=409,
-            detail=f"This student already has a {event_type.value} record for this trip",
-        )
-    if event_type is EventType.EXITING and _active_boarding(db, payload.student_id, trip.id) is None:
-        raise HTTPException(
-            status_code=409,
-            detail="A student must board before an exiting event can be recorded",
-        )
-
-    device_id = _resolve_device_id(
-        db, payload.student_id, payload.verification_method, payload.device_id
-    )
-    event = BoardingEvent(
+    event = record_boarding_event(
+        db,
+        trip,
         student_id=payload.student_id,
-        trip_id=trip.id,
-        bus_id=trip.bus_id,
         event_type=event_type,
         verification_method=payload.verification_method,
-        device_id=device_id,
+        device_id=payload.device_id,
         latitude=payload.latitude,
         longitude=payload.longitude,
-        status=EventStatus.RECORDED,
     )
-    db.add(event)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="A conflicting boarding or exiting record already exists",
-        ) from exc
-    db.refresh(event)
-    notify_boarding_event(db, event)
     return event_to_response(event)
 
 
@@ -320,7 +202,7 @@ def update_boarding_event(
 
     method = changes.get("verification_method", event.verification_method)
     device_id = changes.get("device_id", event.device_id)
-    resolved_device = _resolve_device_id(db, event.student_id, method, device_id)
+    resolved_device = resolve_device_id(db, event.student_id, method, device_id)
     if "device_id" in changes or "verification_method" in changes:
         changes["device_id"] = resolved_device
 
@@ -328,7 +210,7 @@ def update_boarding_event(
     if (
         event.event_type is EventType.EXITING
         and target_status is not EventStatus.VOID
-        and _active_boarding(db, event.student_id, event.trip_id) is None
+        and active_boarding_event(db, event.student_id, event.trip_id) is None
     ):
         raise HTTPException(
             status_code=409,
@@ -337,7 +219,7 @@ def update_boarding_event(
     if (
         event.event_type is EventType.BOARDING
         and target_status is EventStatus.VOID
-        and _active_exiting(db, event.student_id, event.trip_id) is not None
+        and active_exiting_event(db, event.student_id, event.trip_id) is not None
     ):
         raise HTTPException(
             status_code=409,

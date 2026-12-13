@@ -6,7 +6,7 @@ ingestion (`POST /api/devices/gps`) is not implemented yet and will use
 the same validation and storage.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -31,7 +31,7 @@ from app.schemas.gps import (
     GpsPositionListResponse,
     GpsPositionResponse,
 )
-from app.services.gps import position_to_response
+from app.services.gps import normalise_recorded_at, position_to_response, utc_naive
 
 router = APIRouter(tags=["gps"])
 
@@ -54,12 +54,6 @@ def _trip_for_bus(db: Session, trip_id: int | None, bus_id: int) -> Trip | None:
             status_code=422, detail="trip_id must belong to the selected bus"
         )
     return trip
-
-
-def _utc_naive(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 @router.get(
@@ -86,9 +80,9 @@ def list_gps_positions(
     if source is not None:
         query = query.where(GpsPosition.source == source)
     if since is not None:
-        query = query.where(GpsPosition.recorded_at >= _utc_naive(since))
+        query = query.where(GpsPosition.recorded_at >= utc_naive(since))
     if until is not None:
-        query = query.where(GpsPosition.recorded_at <= _utc_naive(until))
+        query = query.where(GpsPosition.recorded_at <= utc_naive(until))
 
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     positions = db.scalars(
@@ -164,15 +158,7 @@ def create_gps_position(
     trip = _trip_for_bus(db, payload.trip_id, bus.id)
     require_position_manager(db, user, bus.id, trip)
 
-    recorded_at = (
-        _utc_naive(payload.recorded_at)
-        if payload.recorded_at is not None
-        else datetime.now(timezone.utc).replace(tzinfo=None)
-    )
-    if recorded_at > datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5):
-        raise HTTPException(
-            status_code=422, detail="recorded_at must not be in the future"
-        )
+    recorded_at = normalise_recorded_at(payload.recorded_at)
 
     position = GpsPosition(
         bus_id=bus.id,

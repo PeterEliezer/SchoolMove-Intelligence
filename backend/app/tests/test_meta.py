@@ -29,6 +29,6 @@ def test_meta_reports_version_and_modules(client):
     assert modules["parent"]["status"] == "available"
     assert modules["driver"]["status"] == "available"
     assert modules["reports"]["status"] == "available"
-    assert modules["hardware"]["status"] == "planned"
+    assert modules["hardware"]["status"] == "available"
     assert all("phase" not in module for module in modules.values())
     assert len(body["modules"]) >= 19

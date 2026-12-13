@@ -8,7 +8,7 @@ React + TypeScript (Vite, Tailwind)
         v
 FastAPI backend  -- SQLAlchemy 2.x -->  SQLite3 (local) / PostgreSQL (hosted)
         ^
-        |  device REST endpoints (planned, authenticated)
+        |  authenticated device REST (X-Device-Token)
    ESP32 + AS608 + GPS (+ optional SIM800L)
 ```
 
@@ -158,9 +158,26 @@ Driver API writes ─────┘           │
 - `app/api/gps.py` validates the bus reference, requires `trip_id` to belong to that bus, range-checks coordinates and accuracy, and rejects `recorded_at` more than five minutes in the future. `source` is mandatory at the data level and defaults to `manual` for API writes.
 - `/api/gps-positions/latest` uses a window function partitioned by `bus_id` so the map receives exactly one newest row per visible bus without N+1 queries. History is paginated newest first; `/api/trips/{id}/track` reuses the shared trip scoping and returns oldest first.
 - `app/services/gps.py` flattens the bus/trip relationships into the response. Positions are explicit about their origin: `device`, `simulation` or `manual`. There is no hidden default that could present simulated data as live hardware.
-- The admin **Fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and show a **SIMULATION MODE** notice while `hardware_connected` is false.
-- No schema migration was needed: the `gps_positions` model, coordinate checks, source enum and indexes already existed in the initial schema.
-- Authenticated device ingestion (`POST /api/devices/gps`) is not implemented yet. When added it should call the same validation/storage path rather than introducing a second GPS pipeline.
+- The admin **Fleet map** and guardian **Bus map** share `src/components/FleetMap.tsx` (Leaflet + OpenStreetMap, circle markers so no image assets are required) and `src/services/gps.ts`. The admin form records manual/simulated points; both screens label every source and switch from **SIMULATION MODE** to **DEVICE GPS ACTIVE** only when a recent authenticated device heartbeat exists.
+- Authenticated device ingestion is implemented at `POST /api/devices/gps`. It writes through the same validated storage path with `source=device`, deriving the bus from the device token, so there is only one GPS pipeline.
+
+## Authenticated device telemetry
+
+```
+ESP32 (X-Device-Token) ─┐
+                        ├─> /api/devices/heartbeat ─> devices.last_seen_at ─> /api/health
+                        ├─> /api/devices/gps ─────────> gps_positions (source=device)
+                        └─> /api/devices/fingerprint-event ─> record_boarding_event
+                                                             └─> boarding_events + notifications
+```
+
+- `devices` stores `device_id`, optional `bus_id`, `token_hash`, `firmware_version`, `is_active`, `last_seen_at` and `created_at`. Raw tokens (`smd_...`) are returned once at registration or rotation and never stored or listed.
+- `app/services/devices.py` centralises token generation (`secrets.token_urlsafe`), SHA-256 hashing, the online check and active-trip lookup. `app/core/dependencies.py` exposes `get_current_device` (header `X-Device-Token`) and `require_device_provisioner` (admin JWT or `X-Provisioning-Key`).
+- `POST /api/devices/register` enforces unique device ids and one device per bus. `PATCH /api/devices/{device_id}` reassigns or deactivates; `POST /api/devices/{device_id}/token` rotates the token and invalidates the old one immediately.
+- `POST /api/devices/gps` rejects an extra `source` field and always stores `device`; the bus comes from the token. `trip_id` is optional and must belong to that bus, otherwise the current active trip is attached. `normalise_recorded_at` is shared with the web GPS API.
+- `POST /api/devices/fingerprint-event` accepts only `sensor_template_id`, an optional `event_type` (`auto` by default) and optional coordinates/trip. It resolves an `enrolled` template for this device (or a device-neutral enrolment), then calls `record_boarding_event`, so trip activity, assignment matching, ordering and duplicates behave exactly as manual entry. `resolve_auto_event_type` boards on the first scan and exits on the second.
+- `/api/health` reports `hardware_connected` and `devices_online` from heartbeats newer than `DEVICE_HEARTBEAT_TIMEOUT_SECONDS`. The frontend `useHardwareStatus` hook polls health and drives the map banners, overview badge and status page.
+- Firmware lives in `hardware/esp32/` (PlatformIO: ArduinoJson, Adafruit Fingerprint, TinyGPSPlus) and a standard-library simulator in `hardware/simulator/`. The simulator uses the same endpoints, so it exercises production rules.
 
 ## Guardian notifications
 
@@ -223,6 +240,7 @@ Guardian History> /api/reports/children (active assignments for linked children)
 - Unique constraints prevent duplicate stop order, duplicate bus/driver assignments, duplicate fingerprint template references and duplicate boarding/exiting events per student per trip.
 - Coordinate columns have range CHECK constraints, including GPS latitude/longitude and non-negative accuracy; GPS rows carry an explicit `source` enum.
 - `device_events.payload` uses SQLAlchemy JSON (TEXT on SQLite, JSON/JSONB on PostgreSQL).
+- `devices.device_id` is unique, `devices.bus_id` is unique when set (one registered unit per bus), and tokens are stored only as a 64-character SHA-256 hash.
 
 ## Database portability
 

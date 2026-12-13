@@ -2,6 +2,7 @@
 
 from app.database.base import Base
 from app.models.bus import Bus, BusDriverAssignment
+from app.models.device import Device
 from app.models.driver import Driver
 from app.models.events import BoardingEvent, FingerprintEnrollment, GpsPosition
 from app.models.guardian import Guardian, StudentGuardian
@@ -30,5 +31,6 @@ __all__ = [
     "Incident",
     "Notification",
     "DeviceEvent",
+    "Device",
     "BusInspection",
 ]

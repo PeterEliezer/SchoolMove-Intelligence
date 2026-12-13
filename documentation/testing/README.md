@@ -1,6 +1,6 @@
 # Testing
 
-Latest verified totals: **93 backend tests passed**, **66 frontend tests passed across 13 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **103 backend tests passed**, **67 frontend tests passed across 14 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -16,10 +16,10 @@ npm run build
 
 ## Backend coverage
 
-- `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works.
+- `GET /api/health` returns HTTP 200 with `status: ok` and SQLite backend details; `/health` alias works, and `hardware_connected`/`devices_online` reflect heartbeat state.
 - `/api/health` is present in the OpenAPI schema and Swagger docs are served at `/docs`.
 - Settings default to SQLite.
-- `GET /api/meta` reports the application version and module availability/status (trips, assignments, fleet, drivers, routes, fingerprint, boarding, GPS, notifications, safety, reports, parent and driver available; hardware remains planned).
+- `GET /api/meta` reports the application version and module availability/status (all modules, including hardware, are available).
 - Password hashes are bcrypt, salted, never contain the plaintext, and verify correctly.
 - JSON and OAuth2 form login issue tokens containing the user id and role.
 - Unknown users, wrong passwords and inactive accounts all return the same 401 message.
@@ -57,6 +57,11 @@ npm run build
 - GPS ingestion: default `manual` source, explicit `simulation`/`device` sources, nested bus/trip summaries, optional trip, coordinate/accuracy validation and a five-minute future timestamp guard.
 - GPS history and map reads: `bus_id`/`trip_id`/`source`/`since`/`until` filters, newest-first pagination, latest-per-bus windowing, oldest-first trip tracks and 404 for unknown positions.
 - GPS role scopes: admins see/write all, drivers see/write only assigned buses/trips (403 elsewhere), guardians read only buses linked to their children, and anonymous callers get 401.
+- Device provisioning: administrator JWT or `X-Provisioning-Key`, unique device ids, one device per bus, and rejection of unauthenticated registration.
+- Device tokens: uniqueness, SHA-256 storage (no raw token in the database), rotation invalidating the old token, and deactivation blocking further requests.
+- Device heartbeat: updates `last_seen_at`/firmware, returns the active trip, and drives `hardware_connected`/`devices_online` until the timeout expires.
+- Device GPS: derives the bus from the token, stores `source=device`, rejects an extra `source` field, validates coordinates/timestamps and active-trip association, and refuses devices without a bus.
+- Device fingerprint events: resolves device-scoped enrolments, records boarding/exiting through the same service as manual events, boards on the first `auto` scan and exits on the second, and rejects unknown templates, missing active trips and assignment mismatches.
 - Notification fan-out: manual administrator messages reach every guardian linked to a student, and boarding, trip delay and incident flows create simulated rows automatically.
 - Notification inbox: guardian-only scoping, driver 403, unread filtering, per-row read/unread toggling, read-all counts and validation when a student has no guardian.
 - Incident lifecycle: report/triage/list/detail, guardian visibility, driver ownership checks, unknown/mismatched trip-bus validation and null-update rejection.
@@ -87,8 +92,9 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Parent child cards show guardian-scoped fingerprint enrolment metadata and keep the child list visible when enrolment loading fails.
 - Admin boarding screen lists events with verification metadata, records manual events, and voids in two steps.
 - Driver passengers screen loads the active trip manifest and records boarding for a pending passenger.
-- Admin live map shows latest bus positions with source labels and the SIMULATION MODE/hardware-not-connected notice, and records a simulated position from the form.
+- Admin live map shows latest bus positions with source labels and the SIMULATION MODE/hardware-not-connected notice, switches to DEVICE GPS ACTIVE from health, and records a simulated position from the form.
 - Parent bus map shows guardian-scoped positions, source labels and an honest empty state when nothing has been reported.
+- Hardware status banner reports live devices only when `/api/health` returns a recent heartbeat, and names the online count.
 - Administrator safety centre triages an incident and audits inspections; the driver safety tab reports an incident and records an end-of-trip inspection from the checklist.
 - Administrator reports render trip/incident/attendance data and request 7/30-day presets; driver history shows trip KPIs and inspection backlog; guardian history shows each child's journeys and boarding state.
 - Guardian alerts show unread state, per-row read and mark-all-read; the administrator notification centre lists the simulated delivery log.
@@ -108,4 +114,4 @@ positions) returned 200/201.
 
 ## Not yet tested
 
-GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections and reports are covered; still untested: live device enrolment and scan ingest, authenticated device GPS ingest, background simulation, external notification delivery and hardware integration. Guardian self-service edits are intentionally not exposed.
+GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections, reports and the authenticated device API are covered. Still untested automatically: physical ESP32 hardware, real AS608/GPS readings, firmware flashing and flashing-time Wi-Fi behaviour, background simulation, external notification delivery and a full hosted device round trip. Guardian self-service edits are intentionally not exposed.

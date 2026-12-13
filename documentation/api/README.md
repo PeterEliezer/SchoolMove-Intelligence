@@ -77,6 +77,14 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/reports/incidents` | admin | Incident totals and type/status breakdowns (`since`, `until`) |
 | GET | `/api/reports/attendance` | admin | Per-student boarding/exiting activity (`route_id`, `bus_id`, `since`, `until`, `limit`, `offset`) |
 | GET | `/api/reports/children` | guardian | Per-child journey history with boarding state (`since`, `until`, `limit`) |
+| POST | `/api/devices/register` | admin or provisioning key | Provision a device; returns the `smd_...` token once |
+| GET | `/api/devices` | admin | List devices, assignment and online state (`limit`, `offset`) |
+| PATCH | `/api/devices/{device_id}` | admin | Rename, reassign to a bus, activate/deactivate |
+| POST | `/api/devices/{device_id}/token` | admin | Rotate the device token; the old one stops immediately |
+| POST | `/api/devices/heartbeat` | device token | Liveness ping; returns bus and active trip |
+| GET | `/api/devices/status` | device token | Device self-check: assignment, active trip, last heartbeat |
+| POST | `/api/devices/gps` | device token | Record a position as `source=device` |
+| POST | `/api/devices/fingerprint-event` | device token | Resolve a sensor match through shared boarding logic |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -117,7 +125,8 @@ Example health response:
     "backend": "sqlite",
     "detail": "connection verified"
   },
-  "hardware_connected": false
+  "hardware_connected": false,
+  "devices_online": 0
 }
 ```
 
@@ -376,7 +385,81 @@ GET /api/trips/1/track
 
 History responses use `{ items, total, limit, offset }` and are ordered newest first; `/latest` returns one newest position per visible bus with a `count`, and the trip track is ordered oldest first. Admins see all positions. Drivers see positions for buses assigned to them and may write only for those buses/trips. Guardians see only positions for buses linked through active transport assignments for their children. Anonymous callers receive 401; unauthorized writes receive 403.
 
-Authenticated hardware ingestion at `POST /api/devices/gps` is **not implemented yet**. Until then, no position is live hardware data unless its `source` says `device`; the UI labels simulations as **SIMULATION MODE**.
+Authenticated device ingestion at `POST /api/devices/gps` is implemented. The bus comes from the device token, `source` is always `device`, and `source` is rejected as an extra field. Coordinates, accuracy and the five-minute future-timestamp guard are shared with the web endpoint. A device only appears online while its last authenticated heartbeat is newer than `DEVICE_HEARTBEAT_TIMEOUT_SECONDS`; `/api/health` exposes `hardware_connected` and `devices_online`.
+
+## Devices
+
+Devices provision once, then authenticate with an opaque token in the `X-Device-Token` header. Only the SHA-256 hash of the token is stored; the token is returned once at registration or rotation.
+
+Register a device with an administrator login:
+
+```http
+POST /api/devices/register
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+
+{ "device_id": "ESP32-BUS-001", "name": "Bus 1 vehicle unit", "bus_id": 1 }
+```
+
+Or with a deployment key, when `DEVICE_PROVISIONING_KEY` is configured:
+
+```http
+POST /api/devices/register
+X-Provisioning-Key: <provisioning-key>
+Content-Type: application/json
+
+{ "device_id": "ESP32-BUS-001", "bus_id": 1 }
+```
+
+Response (`201`; the only time `token` is shown):
+
+```json
+{
+  "id": 1,
+  "device_id": "ESP32-BUS-001",
+  "name": "Bus 1 vehicle unit",
+  "bus_id": 1,
+  "token": "smd_...",
+  "token_type": "device",
+  "created_at": "2026-01-01T00:00:00Z"
+}
+```
+
+Device ids are unique. A `bus_id` may have only one registered device (409); it must reference an existing bus (422). `GET /api/devices` lists devices with `online`, `firmware_version` and `last_seen_at` and never returns the token or its hash. `PATCH` accepts `name`, `bus_id` and `is_active`; `POST /api/devices/{device_id}/token` returns a new token and invalidates the old one.
+
+Heartbeat, GPS and fingerprint requests all require `X-Device-Token`. An unknown token, a deactivated device or a rotated token returns 401.
+
+```http
+POST /api/devices/heartbeat
+X-Device-Token: smd_...
+Content-Type: application/json
+
+{ "firmware_version": "0.1.0" }
+```
+
+The heartbeat updates `last_seen_at`, stores the firmware version and returns `server_time`, `bus_id`, `bus_registration_number`, `active_trip` (or null) and `heartbeat_interval_seconds`.
+
+```http
+POST /api/devices/gps
+X-Device-Token: smd_...
+Content-Type: application/json
+
+{ "latitude": -1.4995, "longitude": 29.634, "accuracy": 6.5 }
+```
+
+The device must be assigned to a bus (409 otherwise). `trip_id` is optional and must belong to that bus (422); without it, the bus's active trip is attached when one exists. The stored row has `source=device` and appears in the normal history, latest-per-bus and trip-track reads.
+
+```http
+POST /api/devices/fingerprint-event
+X-Device-Token: smd_...
+Content-Type: application/json
+
+{ "sensor_template_id": "7", "event_type": "auto" }
+```
+
+Only a matched sensor template ID is accepted; images and raw templates are rejected. The template must be an `enrolled` fingerprint enrolment for this device, or a device-neutral enrolment (404 otherwise). An active trip for the device's bus is required (409 otherwise). `event_type` is `boarding`, `exiting` or `auto` (default). `auto` boards on the first scan for that student and trip and exits on the second, using the same shared service as manual events; duplicate, ordering and assignment rules therefore match exactly. The response includes `event_type`, `student_id`, `trip_id` and the full boarding event.
+
+Sensitive student data must never be exposed to unauthorized roles or to device tokens.
 
 ## Guardian notifications
 
@@ -474,7 +557,7 @@ GET /api/reports/children?limit=20                           (guardian)
 
 ## Not implemented
 
-- `/api/devices/gps`, `/api/devices/fingerprint-event`, `/api/devices/heartbeat`, `/api/devices/register`
 - refresh tokens, logout/revocation and password reset
+- external notification delivery (SMS/e-mail/push); generated rows remain `simulated`
 
 Future endpoints will use the same role-based dependencies and device credentials. Sensitive student data must never be exposed to unauthorized roles.

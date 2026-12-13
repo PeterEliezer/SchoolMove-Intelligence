@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     secret_key: str = "dev-only-secret-key-replace-before-deployment-0001"
     access_token_expire_minutes: int = 60
 
+    # Hardware provisioning. An administrator session can always register a
+    # device; setting this key additionally lets a device provision itself.
+    # Leave it empty to require an administrator login.
+    device_provisioning_key: str = ""
+    # A device counts as connected while its last heartbeat is newer than this.
+    device_heartbeat_timeout_seconds: int = 180
+    # Suggested heartbeat cadence returned to firmware.
+    device_heartbeat_interval_seconds: int = 30
+
     @property
     def allowed_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

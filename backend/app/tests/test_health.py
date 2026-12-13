@@ -12,6 +12,7 @@ def test_api_health_reports_sqlite_ok(client):
     assert body["version"] == get_settings().version
     assert "phase" not in body
     assert body["hardware_connected"] is False
+    assert body["devices_online"] == 0
     assert body["database"]["status"] == "ok"
     assert body["database"]["backend"] == "sqlite"
     assert body["database"]["detail"] == "connection verified"

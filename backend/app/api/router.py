@@ -6,6 +6,7 @@ from app.api.assignments import router as assignments_router
 from app.api.auth import router as auth_router
 from app.api.boarding import router as boarding_router
 from app.api.buses import router as buses_router
+from app.api.devices import router as devices_router
 from app.api.drivers import router as drivers_router
 from app.api.fingerprints import router as fingerprints_router
 from app.api.gps import router as gps_router
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/api")
 router.include_router(health_router)
 router.include_router(meta_router)
 router.include_router(auth_router)
+router.include_router(devices_router)
 router.include_router(users_router)
 router.include_router(students_router)
 router.include_router(guardians_router)

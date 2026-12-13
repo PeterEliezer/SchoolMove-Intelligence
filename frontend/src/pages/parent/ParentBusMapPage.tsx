@@ -3,6 +3,7 @@ import { Clock3, MapPinned, RefreshCw } from 'lucide-react'
 import { FleetMap } from '../../components/FleetMap'
 import { Badge, Button, Card, EmptyState, PageHeader, Spinner } from '../../components/ui'
 import { describeGpsError, getLatestGpsPositions } from '../../services/gps'
+import { useHardwareStatus } from '../../hooks/useHardwareStatus'
 import type { GpsPosition, GpsSource } from '../../types/gps'
 
 function sourceTone(source: GpsSource): 'green' | 'amber' | 'teal' {
@@ -17,6 +18,7 @@ function sourceLabel(source: GpsSource): string {
 
 /** Guardian read-only map scoped to buses used by their linked children. */
 export default function ParentBusMapPage() {
+  const hardware = useHardwareStatus()
   const [positions, setPositions] = useState<GpsPosition[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -58,11 +60,27 @@ export default function ParentBusMapPage() {
         }
       />
 
-      <Card className="border-brand-amber/30 bg-brand-amber/10 p-4">
+      <Card
+        className={
+          hardware.connected
+            ? 'border-teal/30 bg-teal/10 p-4'
+            : 'border-brand-amber/30 bg-brand-amber/10 p-4'
+        }
+      >
         <p className="text-xs text-navy">
-          <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are reported
-          manually or simulated, and every marker is labelled with its source. This is not live
-          vehicle tracking yet.
+          {hardware.connected ? (
+            <>
+              <strong>DEVICE GPS ACTIVE</strong> · Vehicle units are reporting. Markers labelled{' '}
+              <em>device</em> are live; any manual or simulated row stays labelled. Alert delivery
+              is still in-app only.
+            </>
+          ) : (
+            <>
+              <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are
+              reported manually or simulated, and every marker is labelled with its source. This
+              is not live vehicle tracking yet.
+            </>
+          )}
         </p>
       </Card>
 

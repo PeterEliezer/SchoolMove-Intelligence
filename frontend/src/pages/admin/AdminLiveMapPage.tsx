@@ -18,6 +18,7 @@ import {
   recordGpsPosition,
 } from '../../services/gps'
 import { listTrips } from '../../services/trips'
+import { useHardwareStatus } from '../../hooks/useHardwareStatus'
 import type { Bus } from '../../types/fleet'
 import type { GpsPosition, GpsSource } from '../../types/gps'
 import type { Trip } from '../../types/trips'
@@ -90,6 +91,7 @@ function SelectField({
 /** Administrator fleet map: latest positions plus manual/simulated reporting. */
 export default function AdminLiveMapPage() {
   const { notify } = useToast()
+  const hardware = useHardwareStatus()
   const [positions, setPositions] = useState<GpsPosition[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -185,11 +187,27 @@ export default function AdminLiveMapPage() {
         }
       />
 
-      <Card className="border-brand-amber/30 bg-brand-amber/10 p-4">
+      <Card
+        className={
+          hardware.connected
+            ? 'border-teal/30 bg-teal/10 p-4'
+            : 'border-brand-amber/30 bg-brand-amber/10 p-4'
+        }
+      >
         <p className="text-xs text-navy">
-          <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are recorded
-          manually or simulated and every row is labelled with its source; nothing here is live
-          vehicle tracking yet.
+          {hardware.connected ? (
+            <>
+              <strong>DEVICE GPS ACTIVE</strong> · {hardware.devicesOnline} vehicle device
+              {hardware.devicesOnline === 1 ? '' : 's'} online. Positions labelled{' '}
+              <em>device</em> come from the vehicle unit; manual and simulated rows stay labelled.
+            </>
+          ) : (
+            <>
+              <strong>SIMULATION MODE</strong> · No GPS hardware is connected. Positions are
+              recorded manually or simulated and every row is labelled with its source; nothing
+              here is live vehicle tracking yet.
+            </>
+          )}
         </p>
       </Card>
 
@@ -317,7 +335,9 @@ export default function AdminLiveMapPage() {
           <MapPinned size={18} className="text-brand-amber" aria-hidden="true" />
           <div>
             <p className="text-xs uppercase tracking-wide text-slate-500">GPS hardware</p>
-            <p className="text-lg font-bold">Not connected</p>
+            <p className="text-lg font-bold">
+              {hardware.connected ? `${hardware.devicesOnline} online` : 'Not connected'}
+            </p>
           </div>
         </Card>
       </div>

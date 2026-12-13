@@ -20,5 +20,13 @@ class HealthResponse(BaseModel):
     database: DatabaseStatus
     hardware_connected: bool = Field(
         default=False,
-        description="True only when vehicle hardware is connected; false in the current release.",
+        description=(
+            "True only when an active registered device has sent a heartbeat within "
+            "the configured timeout (default 180 seconds)."
+        ),
+    )
+    devices_online: int = Field(
+        default=0,
+        ge=0,
+        description="Number of active registered devices with a fresh heartbeat.",
     )

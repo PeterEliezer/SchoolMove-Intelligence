@@ -27,7 +27,7 @@ MODULES: list[ModuleInfo] = [
     ModuleInfo(key="safety", name="Safety center", status="available"),
     ModuleInfo(key="notifications", name="Notifications", status="available"),
     ModuleInfo(key="reports", name="Reports", status="available"),
-    ModuleInfo(key="hardware", name="Hardware integration"),
+    ModuleInfo(key="hardware", name="Hardware integration", status="available"),
 ]
 
 

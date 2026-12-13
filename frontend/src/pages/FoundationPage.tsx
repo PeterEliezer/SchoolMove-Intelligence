@@ -74,8 +74,8 @@ export default function FoundationPage() {
                 All systems connected
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-                This screen verifies that the React frontend, FastAPI backend and SQLite database
-                are connected through the shared API.
+                This screen verifies that the React frontend, FastAPI backend and database are
+                connected through the shared API.
               </p>
             </div>
             <button
@@ -142,8 +142,18 @@ export default function FoundationPage() {
           <InfoCard
             icon={<ShieldCheck size={18} aria-hidden="true" />}
             label="Hardware"
-            value="Not connected"
-            detail="GPS positions are manual or simulated"
+            value={
+              state.kind === 'success'
+                ? state.data.hardware_connected
+                  ? `${state.data.devices_online ?? 0} online`
+                  : 'Not connected'
+                : 'Not reported'
+            }
+            detail={
+              state.kind === 'success' && state.data.hardware_connected
+                ? 'Authenticated device heartbeat received'
+                : 'No fresh device heartbeat; GPS is manual or simulated'
+            }
           />
         </section>
 

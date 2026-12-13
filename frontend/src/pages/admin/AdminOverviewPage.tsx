@@ -19,6 +19,7 @@ import { MetricCard } from '../../components/design/MetricCard'
 import { SectionHeading } from '../../components/design/SectionHeading'
 import { StatusPill } from '../../components/design/StatusPill'
 import { useMeta } from '../../hooks/useMeta'
+import { useHardwareStatus } from '../../hooks/useHardwareStatus'
 import { listBuses, listDrivers, listRoutes } from '../../services/fleet'
 import { getLatestGpsPositions } from '../../services/gps'
 import { listIncidents } from '../../services/incidents'
@@ -46,6 +47,7 @@ function formatTime(value: string): string {
 
 export default function AdminOverviewPage() {
   const meta = useMeta()
+  const hardware = useHardwareStatus()
   const [counts, setCounts] = useState<OverviewCounts>({})
   const [latestPositions, setLatestPositions] = useState<number | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
@@ -189,8 +191,16 @@ export default function AdminOverviewPage() {
           <SectionHeading
             eyebrow="Monitoring"
             title="Fleet map"
-            description="Latest position per visible bus. No GPS hardware is connected; positions are manual or simulated."
-            actions={<Badge tone="amber">SIMULATION MODE</Badge>}
+            description={
+              hardware.connected
+                ? `${hardware.devicesOnline} vehicle device${hardware.devicesOnline === 1 ? '' : 's'} online. Device rows are live; manual and simulated rows stay labelled.`
+                : 'Latest position per visible bus. No GPS hardware is connected; positions are manual or simulated.'
+            }
+            actions={
+              <Badge tone={hardware.connected ? 'green' : 'amber'}>
+                {hardware.connected ? 'HARDWARE LIVE' : 'SIMULATION MODE'}
+              </Badge>
+            }
           />
           <div className="mt-4 flex flex-wrap items-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--teal-wash)] text-[var(--teal-ink)]">

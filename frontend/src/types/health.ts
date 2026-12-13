@@ -11,4 +11,5 @@ export interface HealthResponse {
   timestamp: string
   database: DatabaseStatus
   hardware_connected: boolean
+  devices_online?: number
 }
