@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""End-to-end device simulator for SchoolMove Intelligence.
+"""End-to-end RFID device simulator for SchoolMove Intelligence.
 
 This is a *simulator*: it prints a clear label and never claims to be hardware.
-It uses exactly the same authenticated device API and backend business logic as
-the ESP32 firmware, so it is useful for demos and for testing before the board
-is wired.
+It uses exactly the same authenticated device API as the ESP32 firmware, so it
+is useful for demos and for testing before the board is wired.
 
 Examples
 --------
-Provision with a provisioning key and run for two minutes:
+Provision with a provisioning key, start the next scheduled trip and scan one
+registered card:
 
     python device_simulator.py ^
       --device-id SIM-BUS-001 --bus-id 1 ^
       --provisioning-key "your-provisioning-key" ^
-      --scan-template 1 --run-seconds 120
+      --start-trip --scan-uid A1B2C3D4 --scan-limit 2
 
-Provision with an administrator login:
+Reuse a token and list the roster (no scans):
 
-    python device_simulator.py --device-id SIM-BUS-001 --bus-id 1 ^
-      --admin-user admin --admin-password "..."
+    python device_simulator.py --token smd_... --device-id SIM-BUS-001 --list-roster
 
-Reuse an existing device token:
+Round trip: board on the first scan and exit on the second, then complete:
 
-    python device_simulator.py --token smd_... --device-id SIM-BUS-001
+    python device_simulator.py --token smd_... --start-trip ^
+      --scan-uid A1B2C3D4 --scan-limit 2 --complete-trip
 
 No third-party packages are required.
 """
@@ -36,6 +36,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -57,6 +58,10 @@ ROUTE = [
 
 def log(message: str) -> None:
     print(f"{SIMULATION_TAG} {message}", flush=True)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def request(
@@ -99,7 +104,7 @@ def request(
 def provision(args: argparse.Namespace) -> str:
     payload: dict[str, Any] = {
         "device_id": args.device_id,
-        "firmware_version": "simulator-1.0.0",
+        "firmware_version": "simulator-2.0.0",
     }
     if args.bus_id is not None:
         payload["bus_id"] = args.bus_id
@@ -153,15 +158,77 @@ def gps_fix(index: int, total: int) -> tuple[float, float, float]:
     return round(latitude, 7), round(longitude, 7), round(accuracy, 1)
 
 
+def fetch_roster(base_url: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+    status, body = request(base_url, "GET", "/api/devices/roster", headers=headers)
+    if status != 200:
+        log(f"roster unavailable ({status}): {body}")
+        return []
+    cards = body.get("cards", [])
+    log(f"roster: {body.get('total', len(cards))} card(s)")
+    for card in cards:
+        log(
+            f"  {card['uid']} -> {card['first_name']} {card['last_name']} "
+            f"({card['student_code']})"
+        )
+    return cards
+
+
+def start_trip(base_url: str, headers: dict[str, str]) -> int | None:
+    status, body = request(
+        base_url,
+        "POST",
+        "/api/devices/trips/start",
+        payload={"recorded_at": utc_now()},
+        headers=headers,
+    )
+    if status in (200, 201):
+        trip = body.get("trip", {})
+        trip_id = trip.get("id")
+        action = "resumed" if body.get("idempotent") else "started"
+        log(f"trip {action}: #{trip_id} ({trip.get('route_name')})")
+        return trip_id
+    log(f"trip start failed ({status}): {body}")
+    return None
+
+
+def complete_trip(base_url: str, headers: dict[str, str], trip_id: int) -> None:
+    status, body = request(
+        base_url,
+        "POST",
+        f"/api/devices/trips/{trip_id}/complete",
+        payload={"remaining_onboard": 0, "recorded_at": utc_now()},
+        headers=headers,
+    )
+    if status in (200, 201):
+        log(f"trip #{trip_id} completed")
+    elif status == 409:
+        remaining = body.get("detail", {}).get("remaining_onboard", "?")
+        log(f"trip completion rejected; {remaining} student(s) still onboard")
+    else:
+        log(f"trip completion failed ({status}): {body}")
+
+
 def run(args: argparse.Namespace, token: str) -> None:
     headers = {"X-Device-Token": token}
     now = datetime.now(timezone.utc).astimezone()
     log(f"started at {now.strftime('%H:%M:%S')} against {args.base_url}")
-    log("heartbeat, GPS and fingerprint traffic is simulated, not real hardware")
-    if args.scan_template:
-        log(f"fingerprint template '{args.scan_template}' will be sent every {args.scan_interval}s")
-    else:
-        log("no --scan-template supplied; only heartbeat and GPS will be sent")
+    log("RFID, GPS and trip traffic is simulated, not real hardware")
+
+    scan_uid = args.scan_uid
+    cards: list[dict[str, Any]] = []
+    if args.list_roster or scan_uid is None:
+        cards = fetch_roster(args.base_url, headers)
+        if args.list_roster and scan_uid is None:
+            return
+    if scan_uid is None and cards:
+        scan_uid = cards[0]["uid"]
+        log(f"no --scan-uid supplied; using roster card {scan_uid}")
+    if scan_uid is None:
+        log("no registered cards found; only heartbeat and GPS will be sent")
+
+    trip_id: int | None = None
+    if args.start_trip:
+        trip_id = start_trip(args.base_url, headers)
 
     started = time.monotonic()
     next_heartbeat = 0.0
@@ -175,19 +242,25 @@ def run(args: argparse.Namespace, token: str) -> None:
         elapsed = time.monotonic() - started
         if args.run_seconds and elapsed >= args.run_seconds:
             break
+        if args.scan_limit and scans_sent >= args.scan_limit:
+            break
 
         if elapsed >= next_heartbeat:
             status, body = request(
                 args.base_url,
                 "POST",
                 "/api/devices/heartbeat",
-                payload={"firmware_version": "simulator-1.0.0"},
+                payload={"firmware_version": "simulator-2.0.0"},
                 headers=headers,
             )
             if status == 200:
                 trip = body.get("active_trip")
-                trip_text = f"trip #{trip['id']} ({trip['route_name']})" if trip else "no active trip"
+                trip_text = (
+                    f"trip #{trip['id']} ({trip['route_name']})" if trip else "no active trip"
+                )
                 log(f"heartbeat ok · bus {body.get('bus_registration_number') or '—'} · {trip_text}")
+                if trip and trip_id is None:
+                    trip_id = trip["id"]
             else:
                 failures += 1
                 log(f"heartbeat failed ({status}): {body}")
@@ -206,6 +279,7 @@ def run(args: argparse.Namespace, token: str) -> None:
                     "latitude": latitude,
                     "longitude": longitude,
                     "accuracy": accuracy,
+                    "trip_id": trip_id,
                 },
                 headers=headers,
             )
@@ -217,32 +291,45 @@ def run(args: argparse.Namespace, token: str) -> None:
                 log(f"GPS failed ({status}): {body}")
             next_gps = elapsed + args.gps_interval
 
-        if (
-            args.scan_template
-            and elapsed >= next_scan
-            and (args.scan_limit == 0 or scans_sent < args.scan_limit)
-        ):
-            scan_payload: dict[str, Any] = {"sensor_template_id": args.scan_template}
-            if args.round_trip:
-                scan_payload["event_type"] = "boarding" if scans_sent % 2 == 0 else "exiting"
+        if scan_uid and elapsed >= next_scan:
+            latitude, longitude, accuracy = gps_fix(gps_index, len(ROUTE))
+            payload: dict[str, Any] = {
+                "event_id": f"SIM-{uuid.uuid4().hex}",
+                "rfid_uid": scan_uid,
+                "event_type": "auto" if not args.round_trip else (
+                    "boarding" if scans_sent % 2 == 0 else "exiting"
+                ),
+                "recorded_at": utc_now(),
+                "gps_valid": not args.no_gps,
+            }
+            if not args.no_gps:
+                payload["latitude"] = latitude
+                payload["longitude"] = longitude
+            if trip_id is not None:
+                payload["trip_id"] = trip_id
+
             status, body = request(
                 args.base_url,
                 "POST",
-                "/api/devices/fingerprint-event",
-                payload=scan_payload,
+                "/api/devices/rfid-event",
+                payload=payload,
                 headers=headers,
             )
-            if status == 201:
+            if status in (200, 201):
                 scans_sent += 1
+                extra = " (idempotent retry)" if body.get("idempotent") else ""
                 log(
-                    f"scan template '{args.scan_template}' -> {body['event_type']} "
-                    f"for student #{body['student_id']} on trip #{body['trip_id']}"
+                    f"scan {scan_uid} -> {body['event_type']} for student "
+                    f"#{body['student_id']} on trip #{body['trip_id']}; "
+                    f"onboard={body.get('onboard_count')}{extra}"
                 )
+                if body.get("guardian_email"):
+                    log(f"  parent email available for Node-RED: {body['guardian_email']}")
             elif status == 409:
                 log(f"scan rejected by business rules (409): {body}")
                 scans_sent += 1
             elif status == 404:
-                log(f"scan template '{args.scan_template}' is not enrolled on this device")
+                log(f"scan {scan_uid} is not registered to an active student")
                 scans_sent += 1
             else:
                 failures += 1
@@ -251,12 +338,15 @@ def run(args: argparse.Namespace, token: str) -> None:
 
         time.sleep(0.2)
 
+    if args.complete_trip and trip_id is not None:
+        complete_trip(args.base_url, headers, trip_id)
+
     log(f"finished · {gps_index} GPS fixes · {scans_sent} scans · {failures} failures")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Simulated ESP32 device for SchoolMove Intelligence (no hardware)."
+        description="Simulated ESP32 RFID device for SchoolMove Intelligence (no hardware)."
     )
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--token", help="Existing device token (skips registration)")
@@ -264,16 +354,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--admin-user", help="Administrator username for registration")
     parser.add_argument("--admin-password", help="Administrator password for registration")
     parser.add_argument("--device-id", default="SIM-BUS-001")
-    parser.add_argument("--name", default="Simulated bus unit")
+    parser.add_argument("--name", default="Simulated RFID bus unit")
     parser.add_argument("--bus-id", type=int, help="Bus to assign at registration")
     parser.add_argument("--gps-interval", type=float, default=5.0)
     parser.add_argument("--heartbeat-interval", type=float, default=10.0)
-    parser.add_argument("--scan-template", help="Enrolled sensor template id to scan")
+    parser.add_argument("--scan-uid", help="Registered RFID card UID to scan")
     parser.add_argument("--scan-interval", type=float, default=20.0)
     parser.add_argument(
         "--scan-limit", type=int, default=0, help="Stop after N scans (0 = unlimited)"
     )
-    parser.add_argument("--no-gps", action="store_true", help="Send only heartbeats/scans")
+    parser.add_argument("--no-gps", action="store_true", help="Send scans without a GPS fix")
     parser.add_argument(
         "--run-seconds", type=float, default=0, help="Stop after N seconds (0 = until Ctrl+C)"
     )
@@ -281,6 +371,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--round-trip",
         action="store_true",
         help="Send 'boarding' then 'exiting' explicitly instead of auto-detection",
+    )
+    parser.add_argument(
+        "--list-roster", action="store_true", help="Print the device roster and exit"
+    )
+    parser.add_argument(
+        "--start-trip", action="store_true", help="Start the next scheduled trip first"
+    )
+    parser.add_argument(
+        "--complete-trip",
+        action="store_true",
+        help="Attempt to complete the trip when the scan limit is reached",
     )
     args = parser.parse_args(argv)
     if min(args.gps_interval, args.heartbeat_interval, args.scan_interval) <= 0:
@@ -292,7 +393,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv if argv is not None else sys.argv[1:])
-    log("SchoolMove Intelligence device simulator")
+    log("SchoolMove Intelligence RFID device simulator")
     token = args.token or provision(args)
     try:
         run(args, token)

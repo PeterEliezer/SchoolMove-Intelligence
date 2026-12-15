@@ -1,337 +1,195 @@
 /*
- * SchoolMove Intelligence - ESP32 vehicle unit
+ * SchoolMove Intelligence - ESP32 vehicle unit (RFID only)
  *
- * Responsibilities:
- *   - keep Wi-Fi connected and send an authenticated heartbeat every ~30 s
- *   - stream GPS fixes (source=device) to POST /api/devices/gps
- *   - read AS608 fingerprint matches and send only the matched template id to
- *     POST /api/devices/fingerprint-event (the sensor performs matching)
+ * Architecture:
+ *   RC522 -> AttendanceManager -> TripManager (local safety)
+ *                              -> StorageManager (durable event queue)
+ *                              -> NotificationManager -> GSM SMS queue
  *
- * The backend applies the same trip/assignment rules as manual entry. This
- * firmware never sends fingerprint images, student names or bus ids: the token
- * identifies the device and its assigned bus.
+ *   Network task (core 0): WiFiManager -> NodeRedManager -> Node-RED -> FastAPI
+ *   GSM task    (core 0): GSMSmsManager -> SIM800L SMS only
+ *   Main loop   (core 1): RFID, button, GPS parsing, LCD, LEDs, buzzer
+ *
+ * The physical button only starts or completes a trip. It never switches
+ * between "boarding" and "drop-off" modes; the direction is inferred from the
+ * student's local onboard state.
  */
 
 #include <Arduino.h>
-#include <WiFi.h>
-#include <WiFiClientSecure.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
-#include <Adafruit_Fingerprint.h>
-#include <TinyGPSPlus.h>
+#include <time.h>
 
+#include "AlertManager.h"
+#include "AttendanceManager.h"
+#include "GPSManager.h"
+#include "GSMSmsManager.h"
+#include "LcdManager.h"
+#include "NodeRedManager.h"
+#include "NotificationManager.h"
+#include "RfidManager.h"
+#include "StorageManager.h"
+#include "TripManager.h"
+#include "WiFiManager.h"
 #include "config.h"
 
 namespace {
 
-HardwareSerial fingerprintSerial(1);
-HardwareSerial gpsSerial(2);
+bool buttonRaw = false;
+bool buttonStable = false;
+uint32_t buttonRawChangedMs = 0;
+uint32_t buttonPressedMs = 0;
+uint32_t lastBackgroundMs = 0;
 
-Adafruit_Fingerprint fingerprint(&fingerprintSerial);
-TinyGPSPlus gps;
-
-WiFiClient plainClient;
-WiFiClientSecure secureClient;
-
-unsigned long lastHeartbeatAt = 0;
-unsigned long lastGpsSentAt = 0;
-unsigned long lastGpsLogAt = 0;
-unsigned long lastFingerprintAttemptAt = 0;
-unsigned long lastFingerprintEventAt = 0;
-unsigned long heartbeatIntervalMs = 30000;
-bool fingerprintReady = false;
-bool fingerWasPresent = false;
-
-struct GpsFix {
-  double latitude;
-  double longitude;
-  double accuracy;
-};
-
-GpsFix pendingFixes[GPS_BUFFER_SIZE];
-size_t pendingCount = 0;
-
-void blink(int times = 1) {
-  for (int i = 0; i < times; ++i) {
-    digitalWrite(STATUS_LED_PIN, HIGH);
-    delay(40);
-    digitalWrite(STATUS_LED_PIN, LOW);
-    delay(60);
-  }
-}
-
-void connectWifi() {
-  if (WiFi.status() == WL_CONNECTED) {
-    return;
-  }
-  Serial.printf("[wifi] connecting to %s\n", WIFI_SSID);
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  unsigned long started = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - started < 20000) {
-    delay(250);
-  }
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[wifi] connected, ip=%s\n", WiFi.localIP().toString().c_str());
-  } else {
-    Serial.println("[wifi] not connected yet; will retry");
-  }
-}
-
-int postJson(const String &path, const String &body, String &response) {
-  String url = String(API_BASE_URL) + path;
-  HTTPClient http;
-  bool started = false;
-  if (url.startsWith("https://")) {
-    // The pilot accepts the platform certificate without pinning. Replace with
-    // a root CA (secureClient.setCACert(...)) before handling real child data.
-    secureClient.setInsecure();
-    started = http.begin(secureClient, url);
-  } else {
-    started = http.begin(plainClient, url);
-  }
-  if (!started) {
-    Serial.printf("[http] cannot start request to %s\n", url.c_str());
-    return -1;
-  }
-
-  http.setTimeout(25000); // Render free tier can take ~60 s to wake.
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("X-Device-Token", DEVICE_TOKEN);
-
-  int code = http.POST(body);
-  response = http.getString();
-  http.end();
-  return code;
-}
-
-void queueFix(const GpsFix &fix) {
-  if (pendingCount < GPS_BUFFER_SIZE) {
-    pendingFixes[pendingCount++] = fix;
-    return;
-  }
-  // Keep the newest fixes when the buffer is full.
-  for (size_t i = 1; i < GPS_BUFFER_SIZE; ++i) {
-    pendingFixes[i - 1] = pendingFixes[i];
-  }
-  pendingFixes[GPS_BUFFER_SIZE - 1] = fix;
-}
-
-bool sendFix(const GpsFix &fix) {
-  char body[160];
-  snprintf(
-      body,
-      sizeof(body),
-      "{\"latitude\":%.7f,\"longitude\":%.7f,\"accuracy\":%.1f}",
-      fix.latitude,
-      fix.longitude,
-      fix.accuracy);
-
-  String response;
-  int code = postJson("/api/devices/gps", body, response);
-  if (code == 201) {
-    return true;
-  }
-  Serial.printf("[gps] send failed (HTTP %d): %s\n", code, response.c_str());
-  return false;
-}
-
-void flushPendingFixes() {
-  while (pendingCount > 0) {
-    if (!sendFix(pendingFixes[0])) {
-      return;
+void networkTask(void* context) {
+  (void)context;
+  for (;;) {
+    WiFiManager::instance().loop();
+    if (WiFiManager::connected()) {
+      NodeRedManager::instance().loop();
     }
-    for (size_t i = 1; i < pendingCount; ++i) {
-      pendingFixes[i - 1] = pendingFixes[i];
-    }
-    --pendingCount;
+    vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
 
-void heartbeat() {
-  String response;
-  char body[64];
-  snprintf(body, sizeof(body), "{\"firmware_version\":\"%s\"}", FIRMWARE_VERSION);
-
-  int code = postJson("/api/devices/heartbeat", body, response);
-  if (code != 200) {
-    Serial.printf("[heartbeat] failed (HTTP %d): %s\n", code, response.c_str());
-    return;
-  }
-
-  JsonDocument doc;
-  DeserializationError error = deserializeJson(doc, response);
-  if (error) {
-    Serial.printf("[heartbeat] invalid JSON: %s\n", error.c_str());
-    return;
-  }
-
-  long interval = doc["heartbeat_interval_seconds"] | 30;
-  if (interval >= 5 && interval <= 600) {
-    heartbeatIntervalMs = static_cast<unsigned long>(interval) * 1000UL;
-  }
-
-  JsonVariant trip = doc["active_trip"]["id"];
-  if (trip.isNull()) {
-    Serial.println("[heartbeat] ok; no active trip");
-  } else {
-    Serial.printf("[heartbeat] ok; active trip #%ld\n", trip.as<long>());
-  }
-  blink(1);
-}
-
-void sendGpsIfDue() {
-  if (millis() - lastGpsSentAt < GPS_SEND_INTERVAL_MS) {
-    return;
-  }
-  lastGpsSentAt = millis();
-
-  if (!gps.location.isValid() || gps.location.age() > 5000) {
-    if (millis() - lastGpsLogAt > 30000) {
-      lastGpsLogAt = millis();
-      Serial.println("[gps] waiting for a valid fix (check antenna and sky view)");
-    }
-    return;
-  }
-
-  GpsFix fix;
-  fix.latitude = gps.location.lat();
-  fix.longitude = gps.location.lng();
-  fix.accuracy = gps.hdop.isValid() ? gps.hdop.hdop() * 5.0 : 0.0;
-
-  Serial.printf(
-      "[gps] %.6f, %.6f (±%.1f m, %u sats)\n",
-      fix.latitude,
-      fix.longitude,
-      fix.accuracy,
-      gps.satellites.value());
-
-  if (sendFix(fix)) {
-    flushPendingFixes();
-  } else {
-    queueFix(fix);
-    Serial.printf("[gps] buffered offline; %u fix(es) pending\n", (unsigned) pendingCount);
+void gsmTask(void* context) {
+  (void)context;
+  for (;;) {
+    GSMSmsManager::instance().loop();
+    vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
 
-void sendFingerprintMatch(uint16_t templateId) {
-  char body[96];
-  snprintf(body, sizeof(body), "{\"sensor_template_id\":\"%u\"}", templateId);
+void setBackgroundLed() {
+  bool wifi = WiFiManager::connected();
+  bool trip = TripManager::instance().isActive();
+  AlertLevel level = AlertLevel::INFO;
+  if (!wifi && trip) level = AlertLevel::ERROR;
+  else if (!wifi) level = AlertLevel::WARNING;
+  else if (trip) level = AlertLevel::SUCCESS;
+  AlertManager::instance().setBackground(level);
+}
 
-  String response;
-  int code = postJson("/api/devices/fingerprint-event", body, response);
-  if (code == 201) {
-    JsonDocument doc;
-    if (!deserializeJson(doc, response)) {
-      const char *eventType = doc["event_type"] | "event";
-      long studentId = doc["student_id"] | 0;
-      Serial.printf(
-          "[fp] template %u -> %s for student #%ld\n", templateId, eventType, studentId);
-    } else {
-      Serial.printf("[fp] template %u recorded\n", templateId);
-    }
-    blink(2);
-  } else if (code == 404) {
-    Serial.printf("[fp] template %u is not enrolled on this device\n", templateId);
-  } else if (code == 409) {
-    Serial.printf("[fp] ignored by business rules (HTTP 409): %s\n", response.c_str());
-  } else {
-    Serial.printf("[fp] send failed (HTTP %d): %s\n", code, response.c_str());
+void handleButtonPress() {
+  if (TripManager::instance().startPending() || TripManager::instance().completePending()) {
+    AlertManager::instance().trigger(AlertLevel::WARNING, "Please wait", 2000);
+    return;
+  }
+
+  if (!WiFiManager::connected()) {
+    AlertManager::instance().trigger(
+        AlertLevel::ERROR,
+        TripManager::instance().isActive() ? "No Wi-Fi: cannot complete" : "No Wi-Fi: cannot start",
+        4500);
+    return;
+  }
+
+  if (!TripManager::instance().isActive()) {
+    TripManager::instance().setStartPending(true);
+    AlertManager::instance().trigger(AlertLevel::INFO, "Starting trip...", 3000);
+    return;
+  }
+
+  int remaining = TripManager::instance().onboardCount();
+  if (remaining > 0) {
+    AlertManager::instance().trigger(
+        AlertLevel::ERROR, String(remaining) + " still onboard", 5000);
+    return;
+  }
+
+  TripManager::instance().setCompletePending(true);
+  AlertManager::instance().trigger(AlertLevel::INFO, "Completing trip...", 3000);
+}
+
+void pollButton() {
+  bool raw = false;
+#if BUTTON_ACTIVE_HIGH
+  raw = digitalRead(BUTTON_PIN) == HIGH;
+#else
+  raw = digitalRead(BUTTON_PIN) == LOW;
+#endif
+
+  uint32_t now = millis();
+  if (raw != buttonRaw) {
+    buttonRaw = raw;
+    buttonRawChangedMs = now;
+  }
+
+  if (now - buttonRawChangedMs < BUTTON_DEBOUNCE_MS || raw == buttonStable) {
+    return;
+  }
+
+  buttonStable = raw;
+  if (buttonStable) {
+    buttonPressedMs = now;
+    return;
+  }
+
+  // A press must last long enough to reject electrical noise.
+  if (now - buttonPressedMs >= 50) {
+    handleButtonPress();
   }
 }
 
-void pollFingerprint() {
-  if (!fingerprintReady || millis() - lastFingerprintAttemptAt < 200) {
-    return;
-  }
-  lastFingerprintAttemptAt = millis();
-
-  uint8_t result = fingerprint.getImage();
-  if (result == FINGERPRINT_NOFINGER) {
-    fingerWasPresent = false;
-    return;
-  }
-  if (result != FINGERPRINT_OK) {
-    return;
-  }
-
-  // One event per finger placement: wait until the finger is removed.
-  if (fingerWasPresent) {
-    return;
-  }
-  fingerWasPresent = true;
-
-  if (millis() - lastFingerprintEventAt < FINGERPRINT_COOLDOWN_MS) {
-    Serial.println("[fp] cooling down; remove and replace the finger");
-    return;
-  }
-
-  result = fingerprint.image2Tz();
-  if (result != FINGERPRINT_OK) {
-    Serial.println("[fp] could not read the image; try again");
-    return;
-  }
-
-  result = fingerprint.fingerSearch();
-  if (result != FINGERPRINT_OK) {
-    Serial.println("[fp] no enrolled match");
-    return;
-  }
-
-  lastFingerprintEventAt = millis();
-  sendFingerprintMatch(fingerprint.fingerID);
+void setupPins() {
+  pinMode(BUTTON_PIN, INPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+#ifdef BUZZER_ALT_PIN
+  pinMode(BUZZER_ALT_PIN, OUTPUT);
+  digitalWrite(BUZZER_ALT_PIN, LOW);
+#endif
 }
 
-void setupFingerprint() {
-  fingerprintSerial.begin(FP_BAUD, SERIAL_8N1, FP_RX_PIN, FP_TX_PIN);
-  delay(200);
-  if (!fingerprint.begin(FP_BAUD)) {
-    Serial.println("[fp] AS608 not detected; GPS and heartbeat continue");
-    return;
-  }
-  if (!fingerprint.verifyPassword()) {
-    Serial.println("[fp] AS608 did not accept the password; check wiring and power");
-    return;
-  }
-  fingerprintReady = true;
-  Serial.println("[fp] AS608 ready");
-}
-
-} // namespace
+}  // namespace
 
 void setup() {
-  pinMode(STATUS_LED_PIN, OUTPUT);
-  digitalWrite(STATUS_LED_PIN, LOW);
-
   Serial.begin(115200);
   delay(200);
   Serial.println();
-  Serial.println("SchoolMove Intelligence device unit");
-  Serial.printf("device id: %s, firmware: %s\n", DEVICE_ID, FIRMWARE_VERSION);
+  Serial.println("SchoolMove Intelligence vehicle unit (RFID)");
+  Serial.printf("device=%s firmware=%s\n", DEVICE_ID, FIRMWARE_VERSION);
 
-  gpsSerial.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
-  setupFingerprint();
-  connectWifi();
-  heartbeat();
+  setupPins();
+  AlertManager::instance().begin();
+  LcdManager::instance().begin();
+
+  if (!StorageManager::instance().begin()) {
+    AlertManager::instance().trigger(AlertLevel::ERROR, "Storage unavailable", 8000);
+  }
+
+  TripManager::instance().begin();
+  AttendanceManager::instance().begin();
+  NotificationManager::instance().begin();
+
+  GPSManager::instance().begin();
+  RfidManager::instance().begin();
+  WiFiManager::instance().begin();
+  GSMSmsManager::instance().begin();
+
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+
+  BaseType_t netCreated = xTaskCreatePinnedToCore(
+      networkTask, "net", 24576, nullptr, 1, nullptr, 0);
+  BaseType_t gsmCreated = xTaskCreatePinnedToCore(
+      gsmTask, "gsm", 8192, nullptr, 1, nullptr, 0);
+  if (netCreated != pdPASS || gsmCreated != pdPASS) {
+    AlertManager::instance().trigger(AlertLevel::ERROR, "Task start failed", 8000);
+  }
+
+  AlertManager::instance().trigger(AlertLevel::INFO, "Unit ready", 3000);
 }
 
 void loop() {
-  if (WiFi.status() != WL_CONNECTED) {
-    connectWifi();
+  GPSManager::instance().loop();
+  RfidManager::instance().loop();
+  pollButton();
+  LcdManager::instance().loop();
+  AlertManager::instance().loop();
+
+  uint32_t now = millis();
+  if (now - lastBackgroundMs > 1000) {
+    lastBackgroundMs = now;
+    setBackgroundLed();
   }
 
-  while (gpsSerial.available() > 0) {
-    gps.encode(gpsSerial.read());
-  }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    if (millis() - lastHeartbeatAt >= heartbeatIntervalMs) {
-      lastHeartbeatAt = millis();
-      heartbeat();
-    }
-    sendGpsIfDue();
-  }
-
-  pollFingerprint();
-  delay(20);
+  delay(10);
 }

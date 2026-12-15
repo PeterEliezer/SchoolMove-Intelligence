@@ -31,7 +31,7 @@ import type { Trip } from '../../types/trips'
 
 const eventTypes: BoardingEventType[] = ['boarding', 'exiting']
 const eventStatuses: EventStatus[] = ['recorded', 'corrected', 'void']
-const verificationMethods: VerificationMethod[] = ['manual', 'fingerprint']
+const verificationMethods: VerificationMethod[] = ['manual', 'rfid']
 
 interface BoardingForm {
   trip_id: string
@@ -237,9 +237,9 @@ export default function AdminBoardingPage() {
 
       <Card className="p-4">
         <p className="text-xs text-slate-600">
-          Administrators and the assigned driver record events on an active trip. Fingerprint
-          verification requires an enrolled sensor template; raw fingerprint images are never
-          accepted or stored.
+          Administrators and the assigned driver record events on an active trip. RFID
+          verification requires an active card linked to the student; card secrets and biometric
+          data are never accepted or stored.
         </p>
       </Card>
 

@@ -1,233 +1,410 @@
-# Hardware integration
+# Vehicle unit, RFID and Node-RED
 
-The vehicle unit is an **ESP32** with an **AS608** fingerprint sensor and a serial
-**GPS** module. It reports heartbeats, GPS fixes and fingerprint matches to the
-same FastAPI backend the web app uses. The backend applies the *same* trip,
-assignment and reconciliation rules as manual entry; there is no separate
-"hardware mode" and no raw biometric data leaves the sensor.
-
-> **Status:** the authenticated device API, firmware and simulator are
-> implemented and tested. A physical board still has to be wired, provisioned
-> and flashed. Until a device sends a heartbeat, `GET /api/health` reports
-> `hardware_connected: false` and the UI labels GPS data as manual or simulated.
-
-## How it fits together
+The vehicle unit is an **ESP32** with an **RC522 RFID reader**, an optional serial
+**GPS** module, a **SIM800L** GSM modem for SMS, a 16x2 I2C LCD, three LED
+colours, buzzers and one physical button. It identifies students by RFID card
+UID only. There is no fingerprint sensor, no biometric template and no camera.
 
 ```text
-AS608 sensor --UART--> ESP32 --Wi-Fi/HTTPS--> FastAPI --SQLAlchemy--> database
-GPS module   --UART-->   |                        |
-                         +-- X-Device-Token ------+--> gps_positions (source=device)
-                                                   +--> boarding_events (fingerprint)
-                                                   +--> device.last_seen_at (heartbeat)
+RC522 RFID ─┐
+Button ─────┤ ESP32 ── Wi-Fi HTTP ──> Node-RED ──> FastAPI ──> database
+GPS (opt.) ─┘   │                        │
+                ├─ LittleFS event queue  ├─ parent e-mail (SMTP)
+                ├─ NVS trip/onboard      └─ Telegram admin alerts
+                └─ GSM SMS queue ── SIM800L (SMS only, independent)
 ```
 
-1. An administrator registers the device once and assigns it to a bus. The
-   response contains a one-time `smd_...` token.
-2. The firmware stores the token in `include/config.h` and sends it as
-   `X-Device-Token` on every request. The backend stores only its SHA-256 hash.
-3. Heartbeats update `last_seen_at`. A device counts as online while its last
-   heartbeat is newer than `DEVICE_HEARTBEAT_TIMEOUT_SECONDS` (default 180 s).
-4. GPS fixes are written with `source=device`; the bus is derived from the
-   token, so a device cannot report for another bus.
-5. A fingerprint match sends only the matched `sensor_template_id`. The backend
-   resolves the enrolment, finds the active trip for the device's bus and calls
-   the shared boarding service. With `event_type=auto`, the first scan boards and
-   the second scan exits.
+The firmware lives in [`hardware/esp32`](../../hardware/esp32). The Node-RED flow
+is [`hardware/nodered/flows.json`](../../hardware/nodered/flows.json). A
+no-hardware simulator is in [`hardware/simulator`](../../hardware/simulator).
 
-## Provisioning
+---
 
-A device is registered with either an administrator JWT or the deployment
-provisioning key.
+## 1. Safety behaviour
 
-### Option A - administrator login
+| Situation | Firmware behaviour |
+| --- | --- |
+| Scan with no active trip | Reject: red LED, buzzer, `No active trip` on LCD. No event queued. |
+| Card UID not in the cached roster | Reject: red LED, buzzer, `Unknown card`. No event queued. |
+| Card held on the reader | One event per physical placement; it must leave the field before it is read again. |
+| Known student, not onboard | Queue a `boarding` event, add to the local onboard set. |
+| Known student, already onboard | Queue an `exiting` event, remove from the local onboard set. |
+| Button, no active trip | Ask the backend to start the next scheduled trip. |
+| Button, active trip, students onboard | Refuse completion: red LED, buzzer, `N still onboard`. |
+| Button, active trip, onboard count 0 | Ask the backend to complete the trip. |
+| ESP32 restart during a trip | Trip id, route and onboard set are reloaded from NVS. The trip is **never** auto-ended. |
+| Wi-Fi or Node-RED down | Scanning continues; events stay in LittleFS and retry later. |
+| GPS has no fix | Event is stored with `gps_valid=false`; no coordinates are invented. |
+| SIM800L down | SMS stays in the GSM queue and retries; attendance is unaffected. |
 
-```powershell
-$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/auth/login `
-  -ContentType 'application/json' `
-  -Body '{"username":"admin","password":"YOUR_PASSWORD"}'
+The button never switches between boarding and drop-off modes. Direction is
+derived from the student's local onboard state.
 
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/devices/register `
-  -Headers @{ Authorization = "Bearer $($login.access_token)" } `
-  -ContentType 'application/json' `
-  -Body '{"device_id":"ESP32-BUS-001","name":"Bus 1 vehicle unit","bus_id":1}'
-```
+---
 
-### Option B - provisioning key
+## 2. Wiring and pins
 
-Set `DEVICE_PROVISIONING_KEY` to a long random value on the backend, then:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/devices/register `
-  -Headers @{ 'X-Provisioning-Key' = 'YOUR_PROVISIONING_KEY' } `
-  -ContentType 'application/json' `
-  -Body '{"device_id":"ESP32-BUS-001","bus_id":1}'
-```
-
-The response is the only time the token is shown:
-
-```json
-{
-  "id": 1,
-  "device_id": "ESP32-BUS-001",
-  "name": "Bus 1 vehicle unit",
-  "bus_id": 1,
-  "token": "smd_...",
-  "token_type": "device",
-  "created_at": "2026-01-01T00:00:00Z"
-}
-```
-
-Copy `token` into the firmware `DEVICE_TOKEN`. Losing it means rotating it with
-`POST /api/devices/{device_id}/token` (administrator only); the old token stops
-working immediately. One device may be assigned to each bus.
-
-## Device API
-
-| Method | Endpoint | Auth | Purpose |
+| Function | ESP32 pin | Config macro | Notes |
 | --- | --- | --- | --- |
-| `POST` | `/api/devices/register` | admin JWT or `X-Provisioning-Key` | Provision a device; returns the token once |
-| `GET` | `/api/devices` | admin JWT | List devices with online state (never the token) |
-| `PATCH` | `/api/devices/{device_id}` | admin JWT | Rename, reassign to a bus, activate/deactivate |
-| `POST` | `/api/devices/{device_id}/token` | admin JWT | Rotate the token |
-| `POST` | `/api/devices/heartbeat` | `X-Device-Token` | Liveness ping; returns bus and active trip |
-| `GET` | `/api/devices/status` | `X-Device-Token` | Self-check: assignment, active trip, last heartbeat |
-| `POST` | `/api/devices/gps` | `X-Device-Token` | Record a position as `source=device` |
-| `POST` | `/api/devices/fingerprint-event` | `X-Device-Token` | Record a sensor match through shared boarding logic |
+| RC522 SDA / SS | GPIO5 | `RFID_SS_PIN` | 3.3 V logic |
+| RC522 RST | GPIO4 | `RFID_RST_PIN` | |
+| RC522 SCK | GPIO25 | `RFID_SCK_PIN` | SPI |
+| RC522 MISO | GPIO33 | `RFID_MISO_PIN` | SPI |
+| RC522 MOSI | GPIO32 | `RFID_MOSI_PIN` | SPI |
+| GPS TX -> ESP32 RX | GPIO16 | `GPS_RX_PIN` | UART2, 9600 baud |
+| GPS RX <- ESP32 TX | GPIO17 | `GPS_TX_PIN` | optional |
+| SIM800L TX -> ESP32 RX | GPIO26 | `GSM_RX_PIN` | UART1, 9600 baud |
+| SIM800L RX <- ESP32 TX | GPIO27 | `GSM_TX_PIN` | |
+| LCD SDA | GPIO21 | `LCD_SDA_PIN` | I2C, address `0x27` |
+| LCD SCL | GPIO22 | `LCD_SCL_PIN` | |
+| Green LEDs | GPIO13 | `LED_GREEN_PIN` | see parallel note |
+| Red LEDs | GPIO14 | `LED_RED_PIN` | see parallel note |
+| Yellow LEDs | GPIO18 | `LED_YELLOW_PIN` | see parallel note |
+| Buzzer | GPIO19 | `BUZZER_PIN` | active buzzer |
+| Second buzzer | GPIO23 | `BUZZER_ALT_PIN` | optional mirror |
+| Trip button | GPIO34 | `BUTTON_PIN` | input-only; **external 10 kOhm pull-down required** |
 
-Example heartbeat response:
+Notes:
+
+- **Three LEDs per colour.** The brief asks for three green, three red and three
+  yellow LEDs but the board exposes one GPIO per colour. Wire the three
+  same-colour LEDs in parallel, each with its own current-limiting resistor, to
+  the one GPIO. The firmware treats them as one indicator.
+- **GPIO34 is input-only** and has no internal bias. Fit an external pull-down so
+  a released button reads LOW.
+- **RC522 is 3.3 V only.** Do not feed it 5 V logic.
+- **SIM800L power.** Use a separate 3.7-4.2 V supply rated for 2 A peaks (or a
+  suitable buck with bulk capacitance) and a common ground. Powering it from the
+  ESP32 3.3 V pin causes brown-outs and random resets. Keep the antenna away
+  from the GPS antenna.
+- All modules share ground. GPS and GSM logic are 3.3 V; check level shifting if
+  a breakout has 5 V outputs.
+
+---
+
+## 3. Provision the device
+
+1. Create a bus, route, students, guardians and at least one scheduled trip in
+   the administrator app.
+2. Link one RFID card per student on **Admin -> RFID cards**. The UID is the
+   value printed by the reader, uppercase hexadecimal without separators, for
+   example `A1B2C3D4`.
+3. Register the vehicle unit. Either use an administrator JWT or set
+   `DEVICE_PROVISIONING_KEY` in the backend `.env`:
+
+   ```powershell
+   $body = @{
+     device_id = "ESP32-BUS-001"
+     name = "Bus 1 vehicle unit"
+     bus_id = 1
+     firmware_version = "2.0.0"
+   } | ConvertTo-Json
+   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/devices/register `
+     -Headers @{ "X-Provisioning-Key" = "<key>" } `
+     -ContentType "application/json" -Body $body
+   ```
+
+   The response contains `token` once. Treat it as a secret.
+
+4. Copy `hardware/esp32/include/config.example.h` to `include/config.h` and set
+   Wi-Fi, `NODERED_BASE_URL`, `DEVICE_ID` and `DEVICE_TOKEN`. `config.h` is
+   git-ignored.
+5. Install PlatformIO, then:
+
+   ```powershell
+   cd hardware\esp32
+   pio run -t upload
+   pio run -t uploadfs   # first flash, creates LittleFS
+   pio device monitor
+   ```
+
+   `uploadfs` is only needed once, or after changing filesystem contents.
+6. The unit fetches `/api/devices/roster`, shows `Roster cached: N card(s)` and
+   then accepts scans.
+
+Use the PC/server LAN IP for Node-RED, not `127.0.0.1`, because the ESP32
+resolves the address itself. The ESP32 supports 2.4 GHz Wi-Fi only.
+
+---
+
+## 4. Node-RED gateway
+
+### Install and import
+
+```powershell
+npm install -g --unsafe-perm node-red
+npm install -g node-red-node-email
+node-red
+```
+
+Open `http://127.0.0.1:1880`, use **Import**, and select
+`hardware/nodered/flows.json`. Deploy.
+
+Set environment variables before starting Node-RED (PowerShell example):
+
+```powershell
+$env:BACKEND_BASE_URL = "http://127.0.0.1:8000"
+$env:TELEGRAM_BOT_TOKEN = "<bot token>"
+$env:TELEGRAM_ADMIN_CHAT_ID = "<chat id>"
+$env:EMERGENCY_WEBHOOK_TOKEN = "<long random value>"
+$env:SMTP_HOST = "smtp.example.com"
+$env:SMTP_PORT = "587"
+$env:SMTP_FROM = "schoolmove@example.com"
+node-red
+```
+
+Open the **Parent email** node and enter the SMTP username and password in the
+Node-RED editor. Node-RED stores them in `flows_cred.json`, which is git-ignored.
+No password, bot token, Wi-Fi password or API secret is stored in `flows.json`.
+
+### Routes
+
+| Method | Node-RED route | Behaviour |
+| --- | --- | --- |
+| `POST` | `/schoolmove/api/devices/*` | Proxies the path to `${BACKEND_BASE_URL}/api/devices/*`, forwards `X-Device-Token` and returns the backend status/body |
+| `POST` | `/schoolmove/emergency` | Requires `X-Emergency-Token`; sends a Telegram admin alert |
+| `GET` | `/schoolmove/status` | Reports Node-RED, backend health and the last device request/response |
+
+The proxy branch builds:
+
+- **Parent e-mail** on a successful `rfid-event` when the backend response has a
+  `guardian_email`.
+- **Telegram admin alert** on successful boarding/exiting, trip start and trip
+  completion.
+- **Emergency Telegram alert** for the emergency webhook.
+
+The ESP32 points `NODERED_BASE_URL` at `http://<host>:1880/schoolmove`, so it
+calls `/api/devices/rfid-event`, `/api/devices/roster`, and so on, and Node-RED
+forwards them unchanged.
+
+### Why HTTP instead of MQTT
+
+The device traffic is low-volume request/response with an existing device token,
+HTTP status codes and idempotent retries. HTTP through Node-RED provides all of
+that with no extra broker. MQTT would add a broker, topic hierarchy, QoS/session
+state and a second authentication scheme for little benefit in a single-school
+pilot. Revisit MQTT only for large fleets or bandwidth-constrained telemetry.
+
+---
+
+## 5. Device API payloads
+
+All device calls send `X-Device-Token: smd_...` unless noted. The ESP32 talks to
+Node-RED, which forwards these same paths to FastAPI.
+
+### Roster
+
+`GET /api/devices/roster`
 
 ```json
 {
-  "device_id": "ESP32-BUS-001",
-  "server_time": "2026-01-01T07:30:00Z",
-  "bus_id": 1,
-  "bus_registration_number": "RAB 123 A",
-  "active_trip": { "id": 12, "route_name": "Morning - Musanze", "bus_id": 1, "status": "in_progress" },
-  "heartbeat_interval_seconds": 30
+  "generated_at": "2026-12-14T08:00:00",
+  "total": 1,
+  "cards": [
+    {
+      "uid": "A1B2C3D4",
+      "student_id": 3,
+      "student_code": "STU-003",
+      "first_name": "Aline",
+      "last_name": "Uwimana",
+      "class_name": "P4",
+      "guardian_phone": "+250788123456",
+      "guardian_email": "guardian@example.test"
+    }
+  ]
 }
 ```
 
-GPS request body (no `source` field; it is always `device`):
+### RFID scan
+
+`POST /api/devices/rfid-event`
 
 ```json
-{ "latitude": -1.4995, "longitude": 29.634, "accuracy": 6.5 }
+{
+  "event_id": "ESP32-BUS-001-1a2b3c4d-9f8e7d6c",
+  "rfid_uid": "A1B2C3D4",
+  "event_type": "boarding",
+  "trip_id": 12,
+  "recorded_at": "2026-12-14T06:12:33Z",
+  "latitude": -1.4995,
+  "longitude": 29.634,
+  "gps_valid": true
+}
 ```
 
-Fingerprint request body (no image, no student id, no bus id):
+`event_type` may be `boarding`, `exiting` or `auto`. The firmware sends the
+direction derived from its local onboard set. `event_id` is generated before the
+event is stored in LittleFS, so a retried POST returns the original event with
+`idempotent: true` and HTTP 200.
+
+Response:
 
 ```json
-{ "sensor_template_id": "7", "event_type": "auto" }
+{
+  "event_type": "boarding",
+  "student_id": 3,
+  "trip_id": 12,
+  "onboard_count": 1,
+  "idempotent": false,
+  "student_name": "Aline Uwimana",
+  "guardian_email": "guardian@example.test",
+  "guardian_phone": "+250788123456",
+  "event": {
+    "id": 41,
+    "student_id": 3,
+    "trip_id": 12,
+    "bus_id": 1,
+    "event_type": "boarding",
+    "event_timestamp": "2026-12-14T06:12:33",
+    "verification_method": "rfid",
+    "device_id": "ESP32-BUS-001",
+    "status": "recorded"
+  }
+}
 ```
 
-Errors the firmware handles:
+Non-retryable rejections:
 
-- `401` - missing, inactive or rotated token. Re-provision or rotate.
-- `404` - the template is not an active enrolment for this device.
-- `409` - no active trip for the bus, no bus assigned, or a duplicate/rejected
-  event from the shared business rules.
-- `422` - invalid coordinates, a `trip_id` from another bus, or a timestamp
-  more than five minutes in the future.
+| Status | Meaning |
+| --- | --- |
+| `404` | UID is not linked to an active student |
+| `409` | No active trip for the bus (or the event is outside the trip window) |
+| `422` | Student is not assigned to the trip's route/bus, or the payload is invalid |
+| `401` | Device token is unknown, deactivated or rotated |
 
-## Wiring
+The firmware retries network errors, `408`, `429` and `5xx`; it copies other
+rejections to `/rejected.ndjson` with the status and response body.
 
-Defaults from `hardware/esp32/include/config.example.h`. They match a standard
-ESP32 DevKit v1 (WROOM-32); change them in `config.h` if your board differs.
+### Trip lifecycle
 
-### AS608 fingerprint sensor
+`POST /api/devices/trips/start`
 
-| AS608 | ESP32 | Note |
-| --- | --- | --- |
-| VCC (red) | 3V3 | The AS608 is 3.3 V logic; do not feed 5 V data |
-| GND (black) | GND | Common ground |
-| TX (yellow) | GPIO16 | UART1 RX (`FP_RX_PIN`) |
-| RX (white) | GPIO17 | UART1 TX (`FP_TX_PIN`) |
-
-Baud 57600. Enrol template IDs with the sensor (or a vendor tool) and record the
-same ID through the admin **Fingerprint** screen with `sensor_device_id` set to
-this device's `device_id` (or left empty to allow any device). A template that is
-not enrolled for this device is rejected with `404`.
-
-### GPS module (NEO-6M / NEO-8M)
-
-| GPS | ESP32 | Note |
-| --- | --- | --- |
-| VCC | 3V3 or 5V | Per breakout; check its regulator |
-| GND | GND | Common ground |
-| TX | GPIO4 | UART2 RX (`GPS_RX_PIN`) |
-| RX | GPIO5 | UART2 TX (`GPS_TX_PIN`, optional) |
-
-Baud 9600. The first fix can take 1-2 minutes outdoors with a clear sky view.
-The firmware buffers up to 20 unsent fixes while offline and flushes them when a
-send succeeds.
-
-### Power
-
-Use a stable supply (USB or a 5 V buck from the vehicle). Fingerprint reads draw
-a current spike; a weak supply shows up as `AS608 did not accept the password`
-or random sensor resets.
-
-## Flash the firmware
-
-1. Install [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
-2. `cd hardware/esp32`
-3. `Copy-Item include\config.example.h include\config.h` and fill in Wi-Fi,
-   `API_BASE_URL`, `DEVICE_ID` and `DEVICE_TOKEN`. For a local backend use the
-   PC's LAN IP (for example `http://192.168.1.10:8000`), not `127.0.0.1`; the
-   ESP32 must be on the same 2.4 GHz network.
-4. `pio run -t upload`
-5. `pio device monitor` and watch for `[wifi] connected`, `[fp] AS608 ready`,
-   heartbeat responses and `[gps]` fixes.
-
-See [`hardware/esp32/README.md`](../../hardware/esp32/README.md) for pin and
-behaviour notes.
-
-## Simulator (no hardware)
-
-`hardware/simulator/device_simulator.py` uses the same authenticated endpoints
-and prints `[SIMULATOR]` on every line. It needs only the Python standard
-library.
-
-```powershell
-cd hardware\simulator
-python device_simulator.py --device-id SIM-BUS-001 --bus-id 1 `
-  --provisioning-key "YOUR_PROVISIONING_KEY" --scan-template 1 --run-seconds 120
+```json
+{ "recorded_at": "2026-12-14T06:00:00Z" }
 ```
 
-Add `--round-trip` to send explicit `boarding`/`exiting` instead of `auto`, or
-`--token smd_...` to reuse an existing device. Data created by the simulator is
-honest: GPS rows are `source=device` because they arrive through the device API,
-but they are simulated vehicle movement. Use it for demos and pre-wiring tests,
-not as evidence of live tracking.
+Returns HTTP 200 with `{ "trip": { "id": 12, "route_name": "Morning Loop", ... }, "started": true, "idempotent": false }`.
+If the bus already has an active trip, the existing trip is returned with
+`started: false, idempotent: true`.
 
-## Verifying a connection
+`POST /api/devices/trips/12/complete`
 
-1. `GET /api/health` returns `"hardware_connected": true` and
-   `"devices_online": 1` within three minutes of the first heartbeat.
-2. The admin **Fleet map** card reads **DEVICE GPS ACTIVE** and shows the count.
-3. A device GPS row appears with source `device`; manual and simulated rows keep
-   their own labels.
-4. Scan an enrolled finger during an active trip. The response names the student
-   and `boarding` or `exiting`, and the passenger manifest updates.
+```json
+{ "remaining_onboard": 0, "recorded_at": "2026-12-14T07:10:00Z" }
+```
 
-## Troubleshooting
+HTTP 200 completes the trip. If anyone is still onboard the backend returns
+HTTP 409:
+
+```json
+{
+  "detail": {
+    "message": "Students are still onboard; trip completion rejected",
+    "remaining_onboard": 2
+  }
+}
+```
+
+The firmware refuses locally before making the request when its own onboard
+count is above zero, and still handles a backend 409 if the two disagree.
+
+---
+
+## 6. Offline queue and idempotency
+
+- Each scan is written as one JSON line to `/events.ndjson` in LittleFS **before**
+  any network call.
+- The event contains a unique `event_id`, the UID, direction, trip id, optional
+  ISO timestamp and optional GPS fix.
+- The network task sends the oldest event first. A 2xx response removes it. A
+  network error/5xx leaves it in place and retries with exponential backoff up
+  to 60 seconds.
+- The backend has a unique index on `boarding_events.client_event_id`, so a
+  retry after a lost response cannot duplicate an attendance record.
+- A permanent 4xx rejection is copied to `/rejected.ndjson` with the server
+  response, then removed from the retry queue. The LCD/buzzer shows
+  `Scan rejected by server`. This keeps an audit trail instead of silently
+  losing or retrying forever.
+- The SMS queue (`/sms.ndjson`) is independent. GSM retries the oldest message
+  until the modem acknowledges `+CMGS`.
+- The roster is cached at `/roster.json`, so unknown-card rejection still works
+  after a restart without Wi-Fi. It refreshes every 15 minutes and at boot.
+
+Queue limits are `OFFLINE_EVENT_LIMIT` (default 1000) and
+`OFFLINE_SMS_LIMIT` (default 200). At the limit, the firmware refuses the new
+scan and shows a storage error rather than overwriting queued events.
+
+---
+
+## 7. Install and test in stages
+
+1. **Backend**
+
+   ```powershell
+   cd backend
+   .\.venv\Scripts\alembic.exe upgrade head
+   .\.venv\Scripts\python.exe -m pytest
+   ```
+
+2. **Frontend**
+
+   ```powershell
+   cd frontend
+   npm run test
+   npm run build
+   ```
+
+3. **Simulator (no hardware)**
+
+   ```powershell
+   cd hardware\simulator
+   python device_simulator.py --token smd_... --list-roster
+   python device_simulator.py --token smd_... --start-trip --scan-uid A1B2C3D4 --scan-limit 2 --complete-trip
+   ```
+
+   The simulator uses the same authenticated endpoints as the firmware.
+
+4. **Node-RED**
+
+   - Import the flow and deploy.
+   - `GET http://127.0.0.1:1880/schoolmove/status` should report Node-RED `ok`
+     and the backend reachable.
+   - Send a test emergency:
+
+     ```powershell
+     Invoke-RestMethod -Method Post -Uri http://127.0.0.1:1880/schoolmove/emergency `
+       -Headers @{ "X-Emergency-Token" = "<value>" } `
+       -ContentType "application/json" -Body '{"message":"Test drill"}'
+     ```
+
+5. **Hardware, one module at a time**
+
+   - Power the ESP32 alone; confirm serial boot and LCD `Unit ready`.
+   - Add the RC522; confirm `RC522 ready` and that an unknown card is rejected.
+   - Add the LCD/LEDs/buzzer; confirm scan feedback and the button rules.
+   - Add GPS; confirm `[gps] ...` fixes in the monitor and that scans still work
+     with the antenna disconnected.
+   - Add the SIM800L on its own supply; confirm `SIM800L ready` and one test SMS.
+   - Add Wi-Fi/Node-RED; confirm roster sync, event sync and parent e-mail.
+   - Restart the ESP32 mid-trip and confirm the trip and onboard count resume.
+
+Physical hardware tests have **not** been run for this repository. Firmware
+compilation also requires PlatformIO, which is not installed in the development
+environment used to prepare this change.
+
+---
+
+## 8. Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| `hardware_connected` stays false | Is the backend reachable from the ESP32 (LAN IP, not localhost)? Is the token current? |
-| `401` on every request | Token rotated, device deactivated, or `DEVICE_TOKEN` has a typo |
-| `409` on GPS | Device has no `bus_id`; assign it with `PATCH /api/devices/{device_id}` |
-| `409` on scan | No active trip, or a duplicate scan the shared rules rejected |
-| `404` on scan | Template not enrolled, or enrolled to a different `sensor_device_id` |
-| AS608 not detected | TX/RX swapped, wrong baud, or 5 V logic; verify 3.3 V and common ground |
-| No GPS fix | Antenna outdoors, sky view, TX from GPS to GPIO4, 9600 baud |
-| Render free backend sleeps | The first request can take up to a minute; the firmware timeout is 25 s and retries on the next loop |
-
-## Privacy and safety
-
-- Only the matched template ID crosses the network. Images and raw templates
-  stay in the sensor; the database stores enrolment metadata only.
-- Device tokens are stored hashed and are never returned by list endpoints.
-- HTTPS is used when `API_BASE_URL` starts with `https://`; the pilot firmware
-  uses `setInsecure()`. Install a CA certificate before handling real child data.
-- Do not enrol real children until consent, retention and access policies are
-  approved. Use consenting volunteers during the hardware trial.
+| `RC522 not detected` | 3.3 V supply, SPI pins, SS/RST, common ground; some clones need a card present at boot |
+| `Unknown card` for a registered card | UID case/spacing (firmware normalises to uppercase hex); card status must be `enrolled`; roster may not have synced yet |
+| `No active trip` | Start a scheduled trip for this bus in the admin app, then press the button |
+| Button does nothing | GPIO34 needs an external pull-down; check `BUTTON_ACTIVE_HIGH` |
+| `Device token rejected` | Rotate the token and update `config.h`; old tokens stop working immediately |
+| Events stay queued | Node-RED must reach the backend; check `/schoolmove/status` and the Node-RED debug pane |
+| Parent e-mail missing | Guardian has no e-mail on file, SMTP credentials are not set, or `node-red-node-email` is not installed |
+| SMS never sends | SIM800L supply/ground, SIM PIN disabled, antenna fitted, `ENABLE_GSM_SMS` set to `1` |
+| `WiFi --` and no events | ESP32 is 2.4 GHz only; use the LAN IP of Node-RED, not `127.0.0.1` |
+| LCD blank | I2C address (`0x27` or `0x3F`), SDA/SCL pins, contrast potentiometer |

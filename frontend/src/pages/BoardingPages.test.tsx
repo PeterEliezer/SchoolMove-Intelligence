@@ -148,7 +148,7 @@ describe('Boarding screens', () => {
     expect(await screen.findByText('Morning Loop')).toBeInTheDocument()
     expect(screen.getAllByText('Aline Uwimana').length).toBeGreaterThan(0)
     expect(screen.getByText('manual')).toBeInTheDocument()
-    expect(screen.getByText(/raw fingerprint images are never accepted or stored/)).toBeInTheDocument()
+    expect(screen.getByText(/card secrets and biometric\s+data are never accepted or stored/)).toBeInTheDocument()
     expect(listBoardingEvents).toHaveBeenCalled()
   })
 

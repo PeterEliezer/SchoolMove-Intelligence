@@ -29,8 +29,8 @@ vi.mock('../services/assignments', () => ({
   listTransportAssignments: vi.fn(),
 }))
 
-vi.mock('../services/fingerprints', () => ({
-  listEnrollments: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 }),
+vi.mock('../services/rfid', () => ({
+  listCards: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 }),
 }))
 
 vi.mock('../services/people', () => ({

@@ -22,6 +22,8 @@ dist/
 backend/.env
 frontend/.env
 hardware/esp32/include/config.h
+hardware/nodered/.env
+hardware/nodered/flows_cred.json
 
 # PlatformIO build output
 hardware/esp32/.pio/

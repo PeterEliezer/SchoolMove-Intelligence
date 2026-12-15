@@ -3,7 +3,7 @@ import type { Trip, TripStatus } from './trips'
 
 export type BoardingEventType = 'boarding' | 'exiting'
 export type EventStatus = 'recorded' | 'corrected' | 'void'
-export type VerificationMethod = 'fingerprint' | 'manual'
+export type VerificationMethod = 'rfid' | 'manual'
 export type PassengerState = 'pending' | 'boarded' | 'exited'
 
 export interface BoardingTripBrief {

@@ -1,70 +1,102 @@
-# ESP32 firmware
+# ESP32 firmware (RFID vehicle unit)
 
-PlatformIO project for the vehicle unit. It keeps Wi-Fi alive, heartbeats every
-~30 s, streams GPS fixes and forwards AS608 fingerprint matches.
+PlatformIO project for the vehicle unit. It reads RC522 RFID cards, keeps a
+crash-safe local trip/onboard state, queues attendance events and sends them
+through Node-RED to the FastAPI backend. A SIM800L sends parent SMS
+independently. GPS is optional. There is no fingerprint sensor.
+
+Full wiring, provisioning, payloads, Node-RED setup and the staged test plan are
+in [`documentation/hardware/README.md`](../../documentation/hardware/README.md).
 
 ## Files
 
-- `platformio.ini` - board, pinned libraries (ArduinoJson, Adafruit Fingerprint,
-  TinyGPSPlus)
-- `include/config.example.h` - copy to `include/config.h` and fill in
-- `src/main.cpp` - firmware
+```text
+include/
+|-- config.example.h      # copy to config.h and fill in secrets/pins
+|-- AppTypes.h            # shared structs/enums
+|-- StorageManager.h      # LittleFS event/SMS queues, roster, rejected audit
+|-- TripManager.h         # NVS trip + onboard state
+|-- AttendanceManager.h   # card -> student, board/exit decision, event queue
+|-- RfidManager.h         # RC522 polling, one event per placement
+|-- GPSManager.h          # non-blocking TinyGPSPlus parser
+|-- WiFiManager.h         # non-blocking Wi-Fi connect/backoff
+|-- NodeRedManager.h      # HTTP gateway sync in a FreeRTOS task
+|-- GSMSmsManager.h       # SIM800L SMS in a separate FreeRTOS task
+|-- NotificationManager.h # builds guardian SMS messages
+|-- LcdManager.h          # 16x2 I2C display
+`-- AlertManager.h        # LEDs, buzzer patterns, alert text
+src/                      # matching .cpp files and main.cpp
+```
 
-`include/config.h` and `.pio/` are git-ignored, so Wi-Fi and device credentials
-never reach the repository.
+`include/config.h` and `.pio/` are git-ignored, so credentials never reach the
+repository.
 
 ## Quick start
 
 ```powershell
 cd hardware\esp32
 Copy-Item include\config.example.h include\config.h
-# edit include\config.h: WIFI_SSID, WIFI_PASSWORD, API_BASE_URL, DEVICE_ID, DEVICE_TOKEN
+# edit include\config.h: WIFI_*, NODERED_BASE_URL, DEVICE_ID, DEVICE_TOKEN
 pio run -t upload
+pio run -t uploadfs
 pio device monitor
 ```
 
-Use the PC's LAN IP for `API_BASE_URL` when running locally
-(`http://192.168.1.10:8000`), because the board cannot reach `127.0.0.1`. The
-ESP32 is 2.4 GHz only.
+Use the LAN IP of the Node-RED host, for example
+`http://192.168.1.10:1880/schoolmove`, not `127.0.0.1`. The ESP32 is 2.4 GHz only.
 
-## Default pin map
+Libraries pinned in `platformio.ini`: ArduinoJson, MFRC522, TinyGPSPlus and
+LiquidCrystal_I2C. The old Adafruit Fingerprint/AS608 dependency is gone.
 
-| Function | ESP32 pin | Config macro |
+## Task layout
+
+| Core | Task | Responsibility |
 | --- | --- | --- |
-| AS608 TX -> ESP32 RX | GPIO16 | `FP_RX_PIN` |
-| AS608 RX <- ESP32 TX | GPIO17 | `FP_TX_PIN` |
-| GPS TX -> ESP32 RX | GPIO4 | `GPS_RX_PIN` |
-| GPS RX <- ESP32 TX | GPIO5 | `GPS_TX_PIN` |
-| Status LED | GPIO2 | `STATUS_LED_PIN` |
+| 1 | Arduino `loop()` | RFID polling, button debounce, GPS parsing, LCD, LEDs, buzzer |
+| 0 | `net` | Wi-Fi state machine, Node-RED HTTP (heartbeat, roster, events, trip start/complete) |
+| 0 | `gsm` | SIM800L initialisation and SMS retries |
 
-All modules are 3.3 V logic and share ground. Change the macros if your board
-uses different pins.
+HTTPClient and SMS AT commands block only their own task. RFID scanning keeps
+running while the network or modem is slow or offline.
 
 ## Behaviour
 
-- Connects to Wi-Fi and retries forever. Heartbeat interval is adopted from the
-  backend response (default 30 s, clamped to 5-600 s).
-- Sends a GPS fix every 10 s when the fix is valid and younger than 5 s. Up to
-  20 fixes are buffered while offline and flushed after a successful send.
-- Polls the AS608 for a finger. One event is sent per placement, with a 4 s
-  cooldown; only the matched `sensor_template_id` is transmitted.
-- The status LED blinks once per successful heartbeat and twice per recorded
-  fingerprint event.
-- `setInsecure()` is used for HTTPS in the pilot. Replace it with a CA
-  certificate before real child data is handled.
+- **RFID.** One card placement produces at most one event. A card must leave the
+  reader before it can be read again.
+- **Unknown cards.** Any UID missing from the cached roster is rejected locally
+  with a red LED, buzzer and `Unknown card`. It is not sent to the backend.
+- **No active trip.** Scans are rejected until the button starts a trip.
+- **Direction.** First scan boards, second scan exits. There is no mode switch.
+- **Button.** Starts the next scheduled trip when idle; completes the trip only
+  when the local onboard count is zero. Otherwise it shows `N still onboard`.
+- **Restart.** Trip id, route, onboard student keys and pending state are stored
+  in NVS. The trip is resumed, never auto-ended.
+- **Queue.** Every event is written to `/events.ndjson` before sending, with a
+  unique `event_id`. 2xx responses remove it; 4xx responses are copied to
+  `/rejected.ndjson`; network/5xx errors retry with backoff.
+- **GPS.** Optional. `gps_valid=false` and no coordinates when there is no recent
+  fix.
+- **SMS.** Parent SMS goes to the SIM800L queue and is retried until `+CMGS`.
+  Wi-Fi and GSM never share a connection.
+- **Heartbeat.** Interval is adopted from the backend response (default 30 s,
+  clamped to 5-600 s).
+- **TLS.** `ALLOW_INSECURE_TLS` defaults to 1 for local pilots. Install a CA
+  certificate and disable it before handling real child data over HTTPS.
 
 ## Serial output
 
 ```text
-[wifi] connected, ip=192.168.1.42
-[fp] AS608 ready
-[heartbeat] ok; active trip #12
-[gps] -1.499500, 29.634000 (±6.5 m, 9 sats)
-[fp] template 7 -> boarding for student #3
+[storage] ready: 0 event(s), 0 SMS pending
+[trip] resumed trip #12 (Morning Loop); never auto-ended; 14 student(s) onboard
+[rfid] RC522 ready (version 0x92)
+[attendance] Aline Uwimana boarding (A1B2C3D4); onboard=1; event=ESP32-BUS-001-...
+[net] roster synchronised
+[net] event accepted (boarding); backend onboard=1
+[gsm] SMS sent
 ```
 
 ## Provisioning
 
-Register the device first and paste the one-time token into `DEVICE_TOKEN`. Full
-steps, API contracts and troubleshooting are in
+Register the device first and paste the one-time `smd_...` token into
+`DEVICE_TOKEN`. Full steps and API contracts are in
 [`documentation/hardware/README.md`](../../documentation/hardware/README.md).

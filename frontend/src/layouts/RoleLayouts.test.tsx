@@ -150,7 +150,7 @@ const meta: MetaResponse = {
     { key: 'ui', name: 'UI foundation', status: 'available' },
     { key: 'students', name: 'Student management', status: 'available' },
     { key: 'guardians', name: 'Guardian management', status: 'available' },
-    { key: 'fingerprint', name: 'Fingerprint enrolment', status: 'available' },
+    { key: 'rfid', name: 'RFID card management', status: 'available' },
     { key: 'fleet', name: 'Fleet management', status: 'available' },
     { key: 'drivers', name: 'Driver management', status: 'available' },
     { key: 'routes', name: 'Route management', status: 'available' },

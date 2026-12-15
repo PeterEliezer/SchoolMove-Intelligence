@@ -32,8 +32,8 @@ class Student(Base):
     boarding_events: Mapped[list["BoardingEvent"]] = relationship(
         "BoardingEvent", back_populates="student"
     )
-    enrollments: Mapped[list["FingerprintEnrollment"]] = relationship(
-        "FingerprintEnrollment", back_populates="student"
+    rfid_cards: Mapped[list["RfidCard"]] = relationship(
+        "RfidCard", back_populates="student", cascade="all, delete-orphan"
     )
     notifications: Mapped[list["Notification"]] = relationship(
         "Notification", back_populates="student"

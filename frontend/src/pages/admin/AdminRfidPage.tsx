@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Fingerprint, Pencil, Trash2 } from 'lucide-react'
+import { CreditCard, Pencil, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -11,43 +11,39 @@ import {
   useToast,
 } from '../../components/ui'
 import {
-  createEnrollment,
-  deleteEnrollment,
-  describeFingerprintsError,
-  listEnrollments,
-  updateEnrollment,
-} from '../../services/fingerprints'
+  createCard,
+  deleteCard,
+  describeRfidError,
+  listCards,
+  updateCard,
+} from '../../services/rfid'
 import { listStudents } from '../../services/people'
-import type {
-  EnrollmentStatus,
-  FingerprintEnrollment,
-  FingerprintEnrollmentInput,
-} from '../../types/fingerprints'
+import type { RfidCard, RfidCardInput, RfidCardStatus } from '../../types/rfid'
 import type { Student } from '../../types/people'
 
-const statuses: EnrollmentStatus[] = ['pending', 'enrolled', 'disabled']
+const statuses: RfidCardStatus[] = ['pending', 'enrolled', 'disabled']
 
-interface EnrollmentForm {
+interface CardForm {
   student_id: string
-  sensor_template_id: string
-  sensor_device_id: string
-  status: EnrollmentStatus
+  uid: string
+  label: string
+  status: RfidCardStatus
 }
 
-interface EnrollmentFilters {
+interface CardFilters {
   q: string
-  status: EnrollmentStatus | ''
+  status: RfidCardStatus | ''
   student_id: string
 }
 
-const emptyForm: EnrollmentForm = {
+const emptyForm: CardForm = {
   student_id: '',
-  sensor_template_id: '',
-  sensor_device_id: '',
-  status: 'pending',
+  uid: '',
+  label: '',
+  status: 'enrolled',
 }
 
-function statusTone(status: EnrollmentStatus): 'green' | 'amber' | 'red' {
+function statusTone(status: RfidCardStatus): 'green' | 'amber' | 'red' {
   if (status === 'enrolled') return 'green'
   if (status === 'pending') return 'amber'
   return 'red'
@@ -91,17 +87,17 @@ function SelectField({
   )
 }
 
-/** Administrator screen for sensor template enrolment metadata (never raw images). */
-export default function AdminFingerprintPage() {
+/** Administrator screen for linking RFID cards to students. */
+export default function AdminRfidPage() {
   const { notify } = useToast()
-  const [items, setItems] = useState<FingerprintEnrollment[]>([])
+  const [items, setItems] = useState<RfidCard[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState<EnrollmentStatus | ''>('')
+  const [status, setStatus] = useState<RfidCardStatus | ''>('')
   const [studentFilter, setStudentFilter] = useState('')
-  const [filters, setFilters] = useState<EnrollmentFilters>({
+  const [filters, setFilters] = useState<CardFilters>({
     q: '',
     status: '',
     student_id: '',
@@ -109,7 +105,7 @@ export default function AdminFingerprintPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [form, setForm] = useState<EnrollmentForm>(emptyForm)
+  const [form, setForm] = useState<CardForm>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [deleteId, setDeleteId] = useState<number | null>(null)
 
@@ -117,7 +113,7 @@ export default function AdminFingerprintPage() {
     setLoading(true)
     setError('')
     try {
-      const data = await listEnrollments({
+      const data = await listCards({
         q: filters.q || undefined,
         status: filters.status || undefined,
         student_id: filters.student_id ? Number(filters.student_id) : undefined,
@@ -126,7 +122,7 @@ export default function AdminFingerprintPage() {
       setItems(data.items)
       setTotal(data.total)
     } catch (caught) {
-      setError(describeFingerprintsError(caught))
+      setError(describeRfidError(caught))
     } finally {
       setLoading(false)
     }
@@ -144,23 +140,23 @@ export default function AdminFingerprintPage() {
         if (active) setStudents(data.items)
       })
       .catch((caught) => {
-        if (active) notify(describeFingerprintsError(caught))
+        if (active) notify(describeRfidError(caught))
       })
     return () => {
       active = false
     }
   }, [notify])
 
-  const openForm = (enrollment?: FingerprintEnrollment) => {
-    const nextForm: EnrollmentForm = enrollment
+  const openForm = (card?: RfidCard) => {
+    const nextForm: CardForm = card
       ? {
-          student_id: String(enrollment.student_id),
-          sensor_template_id: enrollment.sensor_template_id,
-          sensor_device_id: enrollment.sensor_device_id ?? '',
-          status: enrollment.status,
+          student_id: String(card.student_id),
+          uid: card.uid,
+          label: card.label ?? '',
+          status: card.status,
         }
       : emptyForm
-    setEditingId(enrollment?.id ?? null)
+    setEditingId(card?.id ?? null)
     setForm(nextForm)
     setShowForm(true)
   }
@@ -169,46 +165,46 @@ export default function AdminFingerprintPage() {
     event.preventDefault()
     setSaving(true)
     try {
-      const payload: FingerprintEnrollmentInput = {
+      const payload: RfidCardInput = {
         student_id: Number(form.student_id),
-        sensor_template_id: form.sensor_template_id.trim(),
-        sensor_device_id: form.sensor_device_id.trim() || null,
+        uid: form.uid.trim(),
+        label: form.label.trim() || null,
         status: form.status,
       }
       if (editingId !== null) {
-        await updateEnrollment(editingId, {
-          sensor_template_id: payload.sensor_template_id,
-          sensor_device_id: payload.sensor_device_id,
+        await updateCard(editingId, {
+          uid: payload.uid,
+          label: payload.label,
           status: payload.status,
         })
-        notify('Enrolment updated.', 'success')
+        notify('RFID card updated.', 'success')
       } else {
-        await createEnrollment(payload)
-        notify('Fingerprint template enrolled.', 'success')
+        await createCard(payload)
+        notify('RFID card linked to the student.', 'success')
       }
       setShowForm(false)
       setEditingId(null)
       setForm(emptyForm)
       await load()
     } catch (caught) {
-      notify(describeFingerprintsError(caught))
+      notify(describeRfidError(caught))
     } finally {
       setSaving(false)
     }
   }
 
-  const handleDelete = async (enrollment: FingerprintEnrollment) => {
-    if (deleteId !== enrollment.id) {
-      setDeleteId(enrollment.id)
+  const handleDelete = async (card: RfidCard) => {
+    if (deleteId !== card.id) {
+      setDeleteId(card.id)
       return
     }
     try {
-      await deleteEnrollment(enrollment.id)
-      notify('Enrolment removed.', 'success')
+      await deleteCard(card.id)
+      notify('RFID card removed.', 'success')
       setDeleteId(null)
       await load()
     } catch (caught) {
-      notify(describeFingerprintsError(caught))
+      notify(describeRfidError(caught))
       setDeleteId(null)
     }
   }
@@ -216,27 +212,27 @@ export default function AdminFingerprintPage() {
   return (
     <>
       <PageHeader
-        title="Fingerprint"
-        subtitle="Sensor template enrolment metadata — raw fingerprint images are never stored"
-        actions={<Button type="button" onClick={() => openForm()}>+ Enrol student</Button>}
+        title="RFID cards"
+        subtitle="One card UID is linked to one student; unknown cards are rejected on the bus"
+        actions={<Button type="button" onClick={() => openForm()}>+ Link card</Button>}
       />
 
       <Card className="p-4">
         <p className="text-xs text-slate-600">
-          The AS608 sensor matches fingerprints on the device. SchoolMove stores only the matched
-          template ID, an optional device ID, status and timestamps. No biometric image or template
-          data leaves the sensor.
+          The RC522 reader sends only the normalised card UID. The backend matches that UID to a
+          student and records boarding or exiting through the same rules as manual entry. Card
+          secrets and biometric data are never stored.
         </p>
       </Card>
 
       {showForm && (
         <Card className="p-5">
           <h2 className="text-sm font-bold">
-            {editingId === null ? 'Enrol a student template' : 'Edit enrolment'}
+            {editingId === null ? 'Link an RFID card' : 'Edit RFID card'}
           </h2>
           <form onSubmit={handleSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
             <SelectField
-              id="enrollment_student"
+              id="rfid_student"
               label="Student"
               value={form.student_id}
               onChange={(studentId) => setForm({ ...form, student_id: studentId })}
@@ -251,28 +247,25 @@ export default function AdminFingerprintPage() {
               ))}
             </SelectField>
             <Field
-              label="Sensor template ID"
-              id="enrollment_template"
+              label="Card UID"
+              id="rfid_uid"
               required
-              value={form.sensor_template_id}
-              onChange={(event) =>
-                setForm({ ...form, sensor_template_id: event.target.value })
-              }
+              placeholder="e.g. A1B2C3D4"
+              value={form.uid}
+              onChange={(event) => setForm({ ...form, uid: event.target.value })}
             />
             <Field
-              label="Sensor device ID"
-              id="enrollment_device"
-              placeholder="e.g. DEV-01"
-              value={form.sensor_device_id}
-              onChange={(event) =>
-                setForm({ ...form, sensor_device_id: event.target.value })
-              }
+              label="Label"
+              id="rfid_label"
+              placeholder="e.g. Blue school card"
+              value={form.label}
+              onChange={(event) => setForm({ ...form, label: event.target.value })}
             />
             <SelectField
-              id="enrollment_status"
+              id="rfid_status"
               label="Status"
               value={form.status}
-              onChange={(value) => setForm({ ...form, status: value as EnrollmentStatus })}
+              onChange={(value) => setForm({ ...form, status: value as RfidCardStatus })}
             >
               {statuses.map((option) => (
                 <option key={option} value={option}>{option}</option>
@@ -281,7 +274,7 @@ export default function AdminFingerprintPage() {
             <div className="flex items-end gap-2 sm:col-span-2">
               <Button type="submit" disabled={saving}>
                 {saving ? <Spinner /> : null}
-                {editingId === null ? 'Enrol template' : 'Save changes'}
+                {editingId === null ? 'Link card' : 'Save changes'}
               </Button>
               <Button
                 type="button"
@@ -309,21 +302,21 @@ export default function AdminFingerprintPage() {
             })
           }}
           className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4"
-          aria-label="Enrolment filters"
+          aria-label="RFID card filters"
         >
           <Field
-            label="Search enrolments"
-            id="enrollment_search"
-            placeholder="Student or template"
+            label="Search cards"
+            id="rfid_search"
+            placeholder="Student or UID"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className="min-w-48"
           />
           <SelectField
-            id="enrollment_filter_status"
+            id="rfid_filter_status"
             label="Filter status"
             value={status}
-            onChange={(value) => setStatus(value as EnrollmentStatus | '')}
+            onChange={(value) => setStatus(value as RfidCardStatus | '')}
             className="min-w-32"
           >
             <option value="">All</option>
@@ -332,7 +325,7 @@ export default function AdminFingerprintPage() {
             ))}
           </SelectField>
           <SelectField
-            id="enrollment_filter_student"
+            id="rfid_filter_student"
             label="Filter student"
             value={studentFilter}
             onChange={setStudentFilter}
@@ -347,7 +340,7 @@ export default function AdminFingerprintPage() {
           </SelectField>
           <Button type="submit" variant="secondary">Apply filters</Button>
           <p className="ml-auto text-xs text-slate-500">
-            {total} enrolment{total === 1 ? '' : 's'}
+            {total} card{total === 1 ? '' : 's'}
           </p>
         </form>
 
@@ -357,13 +350,13 @@ export default function AdminFingerprintPage() {
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
-            <Spinner /> Loading enrolments…
+            <Spinner /> Loading RFID cards…
           </div>
         ) : items.length === 0 ? (
           <EmptyState
-            icon={<Fingerprint size={20} aria-hidden="true" />}
-            title="No enrolments found"
-            description="Enrol a student template or change the filters above."
+            icon={<CreditCard size={20} aria-hidden="true" />}
+            title="No RFID cards found"
+            description="Link a card or change the filters above."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -371,51 +364,47 @@ export default function AdminFingerprintPage() {
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Student</th>
-                  <th className="px-5 py-3 font-semibold">Template ID</th>
-                  <th className="px-5 py-3 font-semibold">Device</th>
+                  <th className="px-5 py-3 font-semibold">Card UID</th>
+                  <th className="px-5 py-3 font-semibold">Label</th>
                   <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Enrolled at</th>
+                  <th className="px-5 py-3 font-semibold">Assigned at</th>
                   <th className="px-5 py-3 font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((enrollment) => (
-                  <tr key={enrollment.id}>
+                {items.map((card) => (
+                  <tr key={card.id}>
                     <td className="px-5 py-3">
                       <span className="font-medium">
-                        {enrollment.student.first_name} {enrollment.student.last_name}
+                        {card.student.first_name} {card.student.last_name}
                       </span>
                       <span className="block font-mono text-xs text-slate-500">
-                        {enrollment.student.student_code}
+                        {card.student.student_code}
                       </span>
                     </td>
-                    <td className="px-5 py-3 font-mono text-xs">{enrollment.sensor_template_id}</td>
-                    <td className="px-5 py-3 text-slate-600">
-                      {enrollment.sensor_device_id ?? '—'}
-                    </td>
+                    <td className="px-5 py-3 font-mono text-xs">{card.uid}</td>
+                    <td className="px-5 py-3 text-slate-600">{card.label ?? '—'}</td>
                     <td className="px-5 py-3">
-                      <Badge tone={statusTone(enrollment.status)}>{enrollment.status}</Badge>
+                      <Badge tone={statusTone(card.status)}>{card.status}</Badge>
                     </td>
-                    <td className="px-5 py-3 text-slate-600">
-                      {enrollment.enrolled_at ?? '—'}
-                    </td>
+                    <td className="px-5 py-3 text-slate-600">{card.assigned_at ?? '—'}</td>
                     <td className="px-5 py-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
-                          onClick={() => openForm(enrollment)}
+                          onClick={() => openForm(card)}
                         >
                           <Pencil size={14} aria-hidden="true" /> Edit
                         </Button>
-                        {deleteId === enrollment.id ? (
+                        {deleteId === card.id ? (
                           <>
                             <Button
                               type="button"
                               size="sm"
                               variant="danger"
-                              onClick={() => void handleDelete(enrollment)}
+                              onClick={() => void handleDelete(card)}
                             >
                               Confirm delete
                             </Button>
@@ -433,7 +422,7 @@ export default function AdminFingerprintPage() {
                             type="button"
                             size="sm"
                             variant="ghost"
-                            onClick={() => void handleDelete(enrollment)}
+                            onClick={() => void handleDelete(card)}
                           >
                             <Trash2 size={14} aria-hidden="true" /> Delete
                           </Button>

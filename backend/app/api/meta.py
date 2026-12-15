@@ -19,7 +19,7 @@ MODULES: list[ModuleInfo] = [
     ModuleInfo(key="routes", name="Routes and stops", status="available"),
     ModuleInfo(key="assignments", name="Student transport assignments", status="available"),
     ModuleInfo(key="trips", name="Trip management", status="available"),
-    ModuleInfo(key="fingerprint", name="Fingerprint enrollment", status="available"),
+    ModuleInfo(key="rfid", name="RFID card management", status="available"),
     ModuleInfo(key="boarding", name="Boarding and exiting", status="available"),
     ModuleInfo(key="gps", name="GPS and live map", status="available"),
     ModuleInfo(key="parent", name="Parent application", status="available"),

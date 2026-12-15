@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardList, Fingerprint, LogIn, LogOut, Users } from 'lucide-react'
+import { ClipboardList, CreditCard, LogIn, LogOut, Users } from 'lucide-react'
 import { SimulationBanner } from '../../components/SimulationBanner'
 import {
   Badge,
@@ -173,7 +173,7 @@ export default function DriverPassengersPage() {
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-navy focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
                 >
                   <option value="manual">manual</option>
-                  <option value="fingerprint">fingerprint</option>
+                  <option value="rfid">rfid</option>
                 </select>
               </label>
               <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -181,15 +181,15 @@ export default function DriverPassengersPage() {
                 <input
                   value={deviceId}
                   onChange={(event) => setDeviceId(event.target.value)}
-                  placeholder="Required for fingerprint"
+                  placeholder="Optional device ID"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-navy placeholder:text-slate-400 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
                 />
               </label>
             </div>
-            {verification === 'fingerprint' && (
+            {verification === 'rfid' && (
               <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                <Fingerprint size={14} aria-hidden="true" />
-                The sensor matches the fingerprint; only the verification method is sent.
+                <CreditCard size={14} aria-hidden="true" />
+                The reader matches the card UID; only the verification method is sent.
               </p>
             )}
             {!tripActive && selectedTrip && (

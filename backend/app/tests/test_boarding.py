@@ -16,7 +16,7 @@ from app.models.common import (
     VerificationMethod,
 )
 from app.models.driver import Driver
-from app.models.events import FingerprintEnrollment
+from app.models.events import RfidCard
 from app.models.guardian import Guardian, StudentGuardian
 from app.models.route import Route, StudentTransportAssignment
 from app.models.student import Student
@@ -306,29 +306,27 @@ def test_event_requires_active_trip_valid_assignment_and_ordered_events(
     assert record_event(client, admin_headers, trip, other_route_student).status_code == 422
 
 
-def test_fingerprint_verification_requires_an_enrolled_template(
+def test_rfid_verification_requires_an_active_card(
     client, admin_headers, db_session, create_user
 ):
-    route = create_route(db_session, "Fingerprint loop")
-    bus = create_bus(db_session, "BUS-BOARD-FP")
+    route = create_route(db_session, "RFID loop")
+    bus = create_bus(db_session, "BUS-BOARD-RFID")
     _, driver = create_driver_profile(db_session, create_user)
-    enrolled_student = create_student(db_session, "STU-BOARD-FP-1")
-    disabled_student = create_student(db_session, "STU-BOARD-FP-2")
-    manual_student = create_student(db_session, "STU-BOARD-FP-3")
+    enrolled_student = create_student(db_session, "STU-BOARD-RFID-1")
+    disabled_student = create_student(db_session, "STU-BOARD-RFID-2")
+    manual_student = create_student(db_session, "STU-BOARD-RFID-3")
     for student in (enrolled_student, disabled_student, manual_student):
         assign_student(db_session, student, route, bus)
     db_session.add_all(
         [
-            FingerprintEnrollment(
+            RfidCard(
                 student_id=enrolled_student.id,
-                sensor_template_id="TPL-BOARD-1",
-                sensor_device_id="DEV-BOARD-01",
+                uid="A1B2C3D4",
                 status=EnrollmentStatus.ENROLLED,
             ),
-            FingerprintEnrollment(
+            RfidCard(
                 student_id=disabled_student.id,
-                sensor_template_id="TPL-BOARD-2",
-                sensor_device_id="DEV-BOARD-02",
+                uid="A1B2C3D5",
                 status=EnrollmentStatus.DISABLED,
             ),
         ]
@@ -336,46 +334,36 @@ def test_fingerprint_verification_requires_an_enrolled_template(
     db_session.commit()
     trip = create_trip(db_session, route, bus, driver)
 
-    fingerprint = record_event(
+    rfid = record_event(
         client,
         admin_headers,
         trip,
         enrolled_student,
-        verification_method=VerificationMethod.FINGERPRINT.value,
+        verification_method=VerificationMethod.RFID.value,
+        device_id="DEV-BOARD-01",
     )
-    assert fingerprint.status_code == 201, fingerprint.text
-    assert fingerprint.json()["verification_method"] == "fingerprint"
-    assert fingerprint.json()["device_id"] == "DEV-BOARD-01"
+    assert rfid.status_code == 201, rfid.text
+    assert rfid.json()["verification_method"] == "rfid"
+    assert rfid.json()["device_id"] == "DEV-BOARD-01"
 
-    wrong_device = record_event(
-        client,
-        admin_headers,
-        trip,
-        enrolled_student,
-        "exiting",
-        verification_method=VerificationMethod.FINGERPRINT.value,
-        device_id="DEV-UNKNOWN",
-    )
-    assert wrong_device.status_code == 422
-
-    no_enrollment = record_event(
+    no_card = record_event(
         client,
         admin_headers,
         trip,
         manual_student,
-        verification_method=VerificationMethod.FINGERPRINT.value,
+        verification_method=VerificationMethod.RFID.value,
     )
-    assert no_enrollment.status_code == 422
+    assert no_card.status_code == 422
 
-    disabled_enrollment = record_event(
+    disabled_card = record_event(
         client,
         admin_headers,
         trip,
         disabled_student,
-        verification_method=VerificationMethod.FINGERPRINT.value,
+        verification_method=VerificationMethod.RFID.value,
         device_id="DEV-BOARD-02",
     )
-    assert disabled_enrollment.status_code == 422
+    assert disabled_card.status_code == 422
 
     manual = record_event(client, admin_headers, trip, manual_student)
     assert manual.status_code == 201
@@ -383,7 +371,7 @@ def test_fingerprint_verification_requires_an_enrolled_template(
     assert manual.json()["device_id"] is None
 
     changed_method = client.patch(
-        f"/api/boarding-events/{fingerprint.json()['id']}",
+        f"/api/boarding-events/{rfid.json()['id']}",
         headers=admin_headers,
         json={"verification_method": "manual"},
     )
@@ -392,7 +380,7 @@ def test_fingerprint_verification_requires_an_enrolled_template(
     assert changed_method.json()["device_id"] == "DEV-BOARD-01"
 
     null_method = client.patch(
-        f"/api/boarding-events/{fingerprint.json()['id']}",
+        f"/api/boarding-events/{rfid.json()['id']}",
         headers=admin_headers,
         json={"verification_method": None},
     )

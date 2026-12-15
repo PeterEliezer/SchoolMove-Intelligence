@@ -1,4 +1,4 @@
-"""Tests for device provisioning, heartbeats, GPS and fingerprint ingestion."""
+"""Tests for device provisioning, heartbeats, GPS, RFID and trip control."""
 
 from datetime import date, datetime, timedelta, timezone
 
@@ -17,7 +17,7 @@ from app.models.common import (
 )
 from app.models.device import Device
 from app.models.driver import Driver
-from app.models.events import FingerprintEnrollment
+from app.models.events import RfidCard
 from app.models.route import Route, StudentTransportAssignment
 from app.models.student import Student
 from app.models.trip import Trip as TripModel
@@ -115,21 +115,15 @@ def create_trip(
 def enrol(
     db_session,
     student: Student,
-    template_id: str,
+    uid: str,
     *,
-    device_id: str | None,
     status: EnrollmentStatus = EnrollmentStatus.ENROLLED,
-) -> FingerprintEnrollment:
-    enrollment = FingerprintEnrollment(
-        student_id=student.id,
-        sensor_template_id=template_id,
-        sensor_device_id=device_id,
-        status=status,
-    )
-    db_session.add(enrollment)
+) -> RfidCard:
+    card = RfidCard(student_id=student.id, uid=uid.upper(), status=status)
+    db_session.add(card)
     db_session.commit()
-    db_session.refresh(enrollment)
-    return enrollment
+    db_session.refresh(card)
+    return card
 
 
 def register_device(
@@ -311,49 +305,61 @@ def test_device_without_a_bus_cannot_report(client, admin_headers, db_session):
     assert gps.status_code == 409
 
     scan = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "T-1"},
+        json={"rfid_uid": "A1B2C3D4"},
     )
     assert scan.status_code == 409
 
 
-def test_fingerprint_scan_records_the_same_events_as_manual_entry(
+def test_rfid_scan_records_the_same_events_as_manual_entry(
     client, admin_headers, db_session, create_user
 ):
     bus = create_bus(db_session, "BUS-DEV-004")
-    route = create_route(db_session, "Device fingerprint route")
-    driver = create_driver(db_session, create_user, "device-fp-driver")
+    route = create_route(db_session, "Device RFID route")
+    driver = create_driver(db_session, create_user, "device-rfid-driver")
     student = create_student(db_session)
     assign_student(db_session, student, route, bus)
     trip = create_trip(db_session, route, bus, driver)
     token, device = provisioned_device(client, admin_headers, db_session, bus)
-    enrol(db_session, student, "TEMPLATE-10", device_id=device.device_id)
+    enrol(db_session, student, "A1B2C3D4")
 
     boarding = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-10"},
+        json={"rfid_uid": "a1:b2:c3:d4", "event_id": "EVT-BOARD-0001"},
     )
     assert boarding.status_code == 201, boarding.text
     body = boarding.json()
     assert body["event_type"] == "boarding"
     assert body["student_id"] == student.id
-    assert body["event"]["verification_method"] == "fingerprint"
+    assert body["onboard_count"] == 1
+    assert body["event"]["verification_method"] == "rfid"
     assert body["event"]["device_id"] == device.device_id
 
-    exiting = client.post(
-        "/api/devices/fingerprint-event",
+    # The same event id is idempotent even if Node-RED retries the POST.
+    retried = client.post(
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-10"},
+        json={"rfid_uid": "A1B2C3D4", "event_id": "EVT-BOARD-0001"},
+    )
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["idempotent"] is True
+    assert retried.json()["event"]["id"] == body["event"]["id"]
+
+    exiting = client.post(
+        "/api/devices/rfid-event",
+        headers=device_headers(token),
+        json={"rfid_uid": "A1B2C3D4", "event_id": "EVT-EXIT-0002"},
     )
     assert exiting.status_code == 201, exiting.text
     assert exiting.json()["event_type"] == "exiting"
+    assert exiting.json()["onboard_count"] == 0
 
     completed = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-10"},
+        json={"rfid_uid": "A1B2C3D4", "event_id": "EVT-EXIT-0003"},
     )
     assert completed.status_code == 409
 
@@ -361,11 +367,11 @@ def test_fingerprint_scan_records_the_same_events_as_manual_entry(
     assert manifest.status_code == 200
     entry = manifest.json()["items"][0]
     assert entry["state"] == "exited"
-    assert entry["boarding"]["verification_method"] == "fingerprint"
-    assert entry["exiting"]["verification_method"] == "fingerprint"
+    assert entry["boarding"]["verification_method"] == "rfid"
+    assert entry["exiting"]["verification_method"] == "rfid"
 
 
-def test_fingerprint_scan_rejects_unknown_templates_and_inactive_trips(
+def test_rfid_scan_rejects_unknown_cards_and_inactive_trips(
     client, admin_headers, db_session, create_user
 ):
     bus = create_bus(db_session, "BUS-DEV-005")
@@ -374,40 +380,29 @@ def test_fingerprint_scan_rejects_unknown_templates_and_inactive_trips(
     student = create_student(db_session, "STU-DEV-002")
     assign_student(db_session, student, route, bus)
     trip = create_trip(db_session, route, bus, driver)
-    token, device = provisioned_device(client, admin_headers, db_session, bus)
-    enrol(db_session, student, "TEMPLATE-UNKNOWN", device_id=device.device_id)
+    token, _device = provisioned_device(client, admin_headers, db_session, bus)
+    enrol(db_session, student, "AABBCCDD")
 
     unknown = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "NOT-ENROLLED"},
+        json={"rfid_uid": "00112233"},
     )
     assert unknown.status_code == 404
-
-    other_device_template = enrol(
-        db_session, student, "TEMPLATE-OTHER", device_id="ANOTHER-DEVICE"
-    )
-    assert other_device_template.id
-    wrong_device = client.post(
-        "/api/devices/fingerprint-event",
-        headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-OTHER"},
-    )
-    assert wrong_device.status_code == 404
 
     trip.status = TripStatus.COMPLETED
     trip.actual_end = utc_now()
     db_session.commit()
     no_active_trip = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-UNKNOWN"},
+        json={"rfid_uid": "AABBCCDD"},
     )
     assert no_active_trip.status_code == 409
     assert "active trip" in no_active_trip.json()["detail"].lower()
 
 
-def test_fingerprint_scan_uses_assignment_rules(
+def test_rfid_scan_uses_assignment_rules(
     client, admin_headers, db_session, create_user
 ):
     bus = create_bus(db_session, "BUS-DEV-006")
@@ -417,17 +412,84 @@ def test_fingerprint_scan_uses_assignment_rules(
     unassigned = create_student(db_session, "STU-DEV-004")
     assign_student(db_session, assigned, route, bus)
     create_trip(db_session, route, bus, driver)
-    token, device = provisioned_device(client, admin_headers, db_session, bus)
-    enrol(db_session, assigned, "TEMPLATE-ASSIGNED", device_id=device.device_id)
-    enrol(db_session, unassigned, "TEMPLATE-UNASSIGNED", device_id=device.device_id)
+    token, _device = provisioned_device(client, admin_headers, db_session, bus)
+    enrol(db_session, assigned, "AABBCCEE")
+    enrol(db_session, unassigned, "AABBCCFF")
 
     response = client.post(
-        "/api/devices/fingerprint-event",
+        "/api/devices/rfid-event",
         headers=device_headers(token),
-        json={"sensor_template_id": "TEMPLATE-UNASSIGNED"},
+        json={"rfid_uid": "AABBCCFF"},
     )
     assert response.status_code == 422
     assert "active assignment" in response.json()["detail"]
+
+
+def test_device_roster_and_trip_button_lifecycle(
+    client, admin_headers, db_session, create_user
+):
+    bus = create_bus(db_session, "BUS-DEV-009")
+    route = create_route(db_session, "Device trip route")
+    driver = create_driver(db_session, create_user, "device-trip-driver")
+    student = create_student(db_session, "STU-DEV-009")
+    assign_student(db_session, student, route, bus)
+    other_bus = create_bus(db_session, "BUS-DEV-010")
+    other_student = create_student(db_session, "STU-DEV-010")
+    assign_student(db_session, other_student, route, other_bus)
+    enrol(db_session, other_student, "CAFEBABE")
+    trip = create_trip(db_session, route, bus, driver, status=TripStatus.SCHEDULED)
+    token, _device = provisioned_device(client, admin_headers, db_session, bus)
+    enrol(db_session, student, "DEADBEEF")
+
+    roster = client.get("/api/devices/roster", headers=device_headers(token))
+    assert roster.status_code == 200, roster.text
+    assert roster.json()["total"] == 1
+    assert roster.json()["cards"][0]["uid"] == "DEADBEEF"
+
+    started = client.post(
+        "/api/devices/trips/start",
+        headers=device_headers(token),
+        json={"recorded_at": utc_now().isoformat()},
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["started"] is True
+    assert started.json()["trip"]["id"] == trip.id
+
+    # Pressing the button again while active is idempotent.
+    again = client.post("/api/devices/trips/start", headers=device_headers(token), json={})
+    assert again.status_code == 200
+    assert again.json()["idempotent"] is True
+
+    boarded = client.post(
+        "/api/devices/rfid-event",
+        headers=device_headers(token),
+        json={"rfid_uid": "DEADBEEF", "event_id": "EVT-TRIP-0001"},
+    )
+    assert boarded.status_code == 201, boarded.text
+    assert boarded.json()["onboard_count"] == 1
+
+    rejected = client.post(
+        f"/api/devices/trips/{trip.id}/complete",
+        headers=device_headers(token),
+        json={"remaining_onboard": 1},
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["remaining_onboard"] == 1
+
+    exited = client.post(
+        "/api/devices/rfid-event",
+        headers=device_headers(token),
+        json={"rfid_uid": "DEADBEEF", "event_id": "EVT-TRIP-0002"},
+    )
+    assert exited.status_code == 201, exited.text
+
+    completed = client.post(
+        f"/api/devices/trips/{trip.id}/complete",
+        headers=device_headers(token),
+        json={"remaining_onboard": 0},
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["completed"] is True
 
 
 def test_token_rotation_deactivation_and_bus_conflicts(

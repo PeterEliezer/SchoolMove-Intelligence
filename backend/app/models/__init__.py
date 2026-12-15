@@ -4,7 +4,7 @@ from app.database.base import Base
 from app.models.bus import Bus, BusDriverAssignment
 from app.models.device import Device
 from app.models.driver import Driver
-from app.models.events import BoardingEvent, FingerprintEnrollment, GpsPosition
+from app.models.events import BoardingEvent, GpsPosition, RfidCard
 from app.models.guardian import Guardian, StudentGuardian
 from app.models.route import Route, Stop, StudentTransportAssignment
 from app.models.safety import BusInspection, DeviceEvent, Incident, Notification
@@ -25,7 +25,7 @@ __all__ = [
     "Stop",
     "StudentTransportAssignment",
     "Trip",
-    "FingerprintEnrollment",
+    "RfidCard",
     "BoardingEvent",
     "GpsPosition",
     "Incident",

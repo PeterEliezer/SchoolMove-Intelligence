@@ -9,7 +9,9 @@ React + TypeScript (Vite, Tailwind)
 FastAPI backend  -- SQLAlchemy 2.x -->  SQLite3 (local) / PostgreSQL (hosted)
         ^
         |  authenticated device REST (X-Device-Token)
-   ESP32 + AS608 + GPS (+ optional SIM800L)
+   Node-RED gateway  <-- Wi-Fi HTTP --  ESP32 + RC522 RFID + optional GPS
+        |                                    |
+        |  parent e-mail / Telegram          +-- SIM800L GSM (SMS only)
 ```
 
 Administrators, drivers, parents and devices all use the **same** backend and the **same** database. There is no separate database per interface.
@@ -110,22 +112,22 @@ Driver workspace ────┘        │
 - Admin Trips, driver home and driver workspace screens share `src/services/trips.ts`; lifecycle buttons are disabled for invalid states and cancel/delete use two-step confirmation.
 - No schema migration was needed: the `trips` model and its foreign keys already existed in the initial schema.
 
-## Fingerprint enrolment metadata
+## RFID cards
 
 ```
-Admin Fingerprint screen ─┐
-                          ├─> /api/fingerprint-enrollments ─> SQLite
+Admin RFID screen ────────┐
+                          ├─> /api/rfid-cards ─> rfid_cards ─> SQLite
 Parent child screen      ─┘          │
 Driver workspace         ──> 403 <───┘
 ```
 
-- The AS608 sensor performs template matching on the device. The backend accepts only `sensor_template_id` plus optional `sensor_device_id` and status; there is no image upload, base64 field or raw template column anywhere in the schema.
-- `app/api/fingerprint_access.py` centralizes read scoping: admins see all enrolments, guardians see only enrolments for students linked through `StudentGuardian`, and drivers are denied with HTTP 403. Writes use `require_roles(UserRole.ADMIN)`.
-- `app/api/fingerprints.py` validates the student reference, enforces template uniqueness per device (including the null-device case), and keeps `student_id` immutable after creation.
-- Status changes are interpreted in one helper: `pending` clears both timestamps, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` records `disabled_at` without discarding the original enrolment time.
-- `app/services/fingerprints.py` flattens the student relationship into the response. Deleting an enrolment is allowed; deleting a student with enrolments returns 409 until the metadata is removed.
-- The admin screen and the parent child cards share `src/services/fingerprints.ts`. The parent call is supplementary, so a failure never hides the child list.
-- No schema migration was needed: the `fingerprint_enrollments` model, unique constraint and indexes already existed in the initial schema.
+- One card UID maps to exactly one student. Only the normalised UID, a label and a status are stored; there is no card secret, image or biometric template anywhere in the schema.
+- `app/api/rfid_access.py` centralizes read scoping: admins see all cards, guardians see only cards for students linked through `StudentGuardian`, and drivers are denied with HTTP 403. Writes use `require_roles(UserRole.ADMIN)`.
+- `app/api/rfid.py` normalises the UID (uppercase hex, separators removed), enforces global UID uniqueness, allows only one `enrolled` card per student, and keeps `student_id` immutable after creation.
+- Status changes are interpreted in one helper: `pending` clears both timestamps, `enrolled` sets `assigned_at` once and clears `disabled_at`, and `disabled` records `disabled_at` without discarding the original assignment time.
+- `app/services/rfid.py` flattens the student relationship into the response. Deleting a card is allowed; deleting a student with cards returns 409 until the links are removed.
+- The admin screen and the parent child cards share `src/services/rfid.ts`. The parent call is supplementary, so a failure never hides the child list.
+- Migration `b8c9d0e1f2a3` creates `rfid_cards`, drops the obsolete `fingerprint_enrollments` table and converts existing `fingerprint` verification values to `rfid`.
 
 ## Boarding and exiting events
 
@@ -138,7 +140,7 @@ Guardian history (read) ┘            │
 
 - `app/api/boarding_access.py` centralizes scoping: admins manage every event, drivers manage only events on trips assigned to their profile, and guardians read only events for students linked through `StudentGuardian`. Manifest reads reuse the shared trip scoping helpers.
 - `app/api/boarding.py` validates that the trip is active, derives `bus_id` from the trip, and requires an active assignment on the trip's route and bus. It rejects duplicate boarding/exiting records and enforces board-before-exit ordering.
-- `verification_method=fingerprint` only checks enrolment metadata: an `enrolled` template must exist for the student and optional device. Raw fingerprint images or template payloads are never accepted, so matching remains on the AS608 sensor.
+- `verification_method=rfid` only checks card metadata: an `enrolled` card must exist for the student. Card UIDs and biometric data are never accepted on this endpoint; the authenticated device API resolves the UID to the student.
 - Corrections keep student, trip and event type immutable. `status` moves between `recorded`, `corrected` and `void`, and an active exiting event blocks voiding its boarding event.
 - `app/services/boarding.py` flattens student/trip summaries for events and builds manifest entries. The manifest de-duplicates assignment history per student, filters by bus/effective date, ignores void events, and reports `pending`/`boarded`/`exited` with expected/boarded/exited counts.
 - Admin Boarding and the driver Passengers tab share `src/services/boarding.ts`.
@@ -164,20 +166,25 @@ Driver API writes ─────┘           │
 ## Authenticated device telemetry
 
 ```
-ESP32 (X-Device-Token) ─┐
+ESP32 (X-Device-Token) ── Wi-Fi HTTP ── Node-RED proxy ─┐
                         ├─> /api/devices/heartbeat ─> devices.last_seen_at ─> /api/health
                         ├─> /api/devices/gps ─────────> gps_positions (source=device)
-                        └─> /api/devices/fingerprint-event ─> record_boarding_event
-                                                             └─> boarding_events + notifications
+                        ├─> /api/devices/roster ──────> rfid_cards + student contacts
+                        ├─> /api/devices/rfid-event ──> record_boarding_event
+                        │                               └─> boarding_events + notifications
+                        ├─> /api/devices/trips/start ─> trips.start
+                        └─> /api/devices/trips/{id}/complete ─> trips.complete
 ```
 
 - `devices` stores `device_id`, optional `bus_id`, `token_hash`, `firmware_version`, `is_active`, `last_seen_at` and `created_at`. Raw tokens (`smd_...`) are returned once at registration or rotation and never stored or listed.
 - `app/services/devices.py` centralises token generation (`secrets.token_urlsafe`), SHA-256 hashing, the online check and active-trip lookup. `app/core/dependencies.py` exposes `get_current_device` (header `X-Device-Token`) and `require_device_provisioner` (admin JWT or `X-Provisioning-Key`).
 - `POST /api/devices/register` enforces unique device ids and one device per bus. `PATCH /api/devices/{device_id}` reassigns or deactivates; `POST /api/devices/{device_id}/token` rotates the token and invalidates the old one immediately.
 - `POST /api/devices/gps` rejects an extra `source` field and always stores `device`; the bus comes from the token. `trip_id` is optional and must belong to that bus, otherwise the current active trip is attached. `normalise_recorded_at` is shared with the web GPS API.
-- `POST /api/devices/fingerprint-event` accepts only `sensor_template_id`, an optional `event_type` (`auto` by default) and optional coordinates/trip. It resolves an `enrolled` template for this device (or a device-neutral enrolment), then calls `record_boarding_event`, so trip activity, assignment matching, ordering and duplicates behave exactly as manual entry. `resolve_auto_event_type` boards on the first scan and exits on the second.
+- `GET /api/devices/roster` returns every enrolled card linked to an active student, including class and primary guardian contact, so the ESP32 can reject unknown cards offline and Node-RED can notify parents.
+- `POST /api/devices/rfid-event` resolves the UID to one student, then calls `record_boarding_event`, so trip activity, assignment matching, ordering and duplicates behave exactly as manual entry. `client_event_id` (the firmware `event_id`) is unique: a retried POST returns the original event with HTTP 200 instead of duplicating it. Offline events may carry their original timestamp and sync after the trip completed.
+- `POST /api/devices/trips/start` starts the bus's next scheduled trip (idempotent if one is already active). `POST /api/devices/trips/{id}/complete` refuses with 409 while students remain onboard.
 - `/api/health` reports `hardware_connected` and `devices_online` from heartbeats newer than `DEVICE_HEARTBEAT_TIMEOUT_SECONDS`. The frontend `useHardwareStatus` hook polls health and drives the map banners, overview badge and status page.
-- Firmware lives in `hardware/esp32/` (PlatformIO: ArduinoJson, Adafruit Fingerprint, TinyGPSPlus) and a standard-library simulator in `hardware/simulator/`. The simulator uses the same endpoints, so it exercises production rules.
+- Firmware lives in `hardware/esp32/` (PlatformIO: ArduinoJson, MFRC522, TinyGPSPlus, LiquidCrystal_I2C) with non-blocking FreeRTOS tasks for HTTP and GSM. The Node-RED flow is `hardware/nodered/flows.json`; a standard-library simulator in `hardware/simulator/` uses the same endpoints, so it exercises production rules.
 
 ## Guardian notifications
 
@@ -235,9 +242,9 @@ Guardian History> /api/reports/children (active assignments for linked children)
 
 ## Data integrity decisions
 
-- Enums are stored as their **values** (`active`, `boarding`, `fingerprint`, …) using portable SQLAlchemy `Enum` types with CHECK constraints.
+- Enums are stored as their **values** (`active`, `boarding`, `rfid`, …) using portable SQLAlchemy `Enum` types with CHECK constraints.
 - Foreign keys use explicit `ON DELETE` behaviour (`CASCADE`, `RESTRICT`, `SET NULL`).
-- Unique constraints prevent duplicate stop order, duplicate bus/driver assignments, duplicate fingerprint template references and duplicate boarding/exiting events per student per trip.
+- Unique constraints prevent duplicate stop order, duplicate bus/driver assignments, duplicate RFID card UIDs and duplicate boarding/exiting events per student per trip.
 - Coordinate columns have range CHECK constraints, including GPS latitude/longitude and non-negative accuracy; GPS rows carry an explicit `source` enum.
 - `device_events.payload` uses SQLAlchemy JSON (TEXT on SQLite, JSON/JSONB on PostgreSQL).
 - `devices.device_id` is unique, `devices.bus_id` is unique when set (one registered unit per bus), and tokens are stored only as a 64-character SHA-256 hash.

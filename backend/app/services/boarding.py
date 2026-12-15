@@ -19,7 +19,7 @@ from app.models.common import (
     TripStatus,
     VerificationMethod,
 )
-from app.models.events import BoardingEvent, FingerprintEnrollment
+from app.models.events import BoardingEvent, RfidCard
 from app.models.route import StudentTransportAssignment
 from app.models.student import Student
 from app.models.trip import Trip
@@ -129,6 +129,19 @@ def _require_active_assignment(db: Session, trip: Trip, student_id: int) -> None
         )
 
 
+def resolve_rfid_card(db: Session, uid: str) -> RfidCard | None:
+    """Return the active card for a normalised UID, or ``None`` when unknown."""
+    normalised = "".join(ch for ch in uid.strip().upper() if ch not in " :-_")
+    if not normalised:
+        return None
+    return db.scalar(
+        select(RfidCard).where(
+            RfidCard.uid == normalised,
+            RfidCard.status == EnrollmentStatus.ENROLLED,
+        )
+    )
+
+
 def resolve_device_id(
     db: Session,
     student_id: int,
@@ -137,22 +150,21 @@ def resolve_device_id(
 ) -> str | None:
     cleaned = device_id.strip() if isinstance(device_id, str) else None
     cleaned = cleaned or None
-    if method is not VerificationMethod.FINGERPRINT:
+    if method is not VerificationMethod.RFID:
         return cleaned
 
-    query = select(FingerprintEnrollment).where(
-        FingerprintEnrollment.student_id == student_id,
-        FingerprintEnrollment.status == EnrollmentStatus.ENROLLED,
+    card = db.scalar(
+        select(RfidCard).where(
+            RfidCard.student_id == student_id,
+            RfidCard.status == EnrollmentStatus.ENROLLED,
+        )
     )
-    if cleaned is not None:
-        query = query.where(FingerprintEnrollment.sensor_device_id == cleaned)
-    enrollment = db.scalar(query.order_by(FingerprintEnrollment.id))
-    if enrollment is None:
+    if card is None:
         raise HTTPException(
             status_code=422,
-            detail="Fingerprint verification requires an enrolled template for this student and device",
+            detail="RFID verification requires an active card linked to this student",
         )
-    return cleaned or enrollment.sensor_device_id
+    return cleaned
 
 
 def resolve_auto_event_type(db: Session, student_id: int, trip_id: int) -> EventType:
@@ -177,13 +189,31 @@ def record_boarding_event(
     device_id: str | None = None,
     latitude: float | None = None,
     longitude: float | None = None,
+    event_timestamp=None,
+    client_event_id: str | None = None,
+    allow_completed_trip: bool = False,
 ) -> BoardingEvent:
-    """Validate and persist a boarding/exiting event for an active trip."""
+    """Validate and persist a boarding/exiting event.
+
+    ``allow_completed_trip`` is used only by the authenticated device API when a
+    bus stored events offline and synchronises them after the driver completed
+    the trip. The caller must also pass the original event timestamp so the
+    event can be checked against the trip window.
+    """
     if trip.status is not TripStatus.ACTIVE:
-        raise HTTPException(
-            status_code=409,
-            detail="Boarding and exiting events can only be recorded on an active trip",
+        completed_sync = (
+            allow_completed_trip
+            and trip.status is TripStatus.COMPLETED
+            and event_timestamp is not None
+            and trip.actual_start is not None
+            and trip.actual_end is not None
+            and trip.actual_start <= event_timestamp <= trip.actual_end
         )
+        if not completed_sync:
+            raise HTTPException(
+                status_code=409,
+                detail="Boarding and exiting events can only be recorded on an active trip",
+            )
 
     if db.get(Student, student_id) is None:
         raise HTTPException(status_code=422, detail="student_id must reference a student")
@@ -213,10 +243,12 @@ def record_boarding_event(
         trip_id=trip.id,
         bus_id=trip.bus_id,
         event_type=event_type,
+        event_timestamp=event_timestamp,
         verification_method=verification_method,
         device_id=resolved_device,
         latitude=latitude,
         longitude=longitude,
+        client_event_id=client_event_id,
         status=EventStatus.RECORDED,
     )
     db.add(event)
@@ -231,3 +263,26 @@ def record_boarding_event(
     db.refresh(event)
     notify_boarding_event(db, event)
     return event
+
+
+def onboard_count(db: Session, trip_id: int) -> int:
+    """Students with a recorded boarding and no recorded exiting on a trip."""
+    boarded = set(
+        db.scalars(
+            select(BoardingEvent.student_id).where(
+                BoardingEvent.trip_id == trip_id,
+                BoardingEvent.event_type == EventType.BOARDING,
+                BoardingEvent.status != EventStatus.VOID,
+            )
+        ).all()
+    )
+    exited = set(
+        db.scalars(
+            select(BoardingEvent.student_id).where(
+                BoardingEvent.trip_id == trip_id,
+                BoardingEvent.event_type == EventType.EXITING,
+                BoardingEvent.status != EventStatus.VOID,
+            )
+        ).all()
+    )
+    return len(boarded - exited)

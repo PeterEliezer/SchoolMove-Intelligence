@@ -21,7 +21,7 @@ def test_meta_reports_version_and_modules(client):
     assert modules["routes"]["status"] == "available"
     assert modules["assignments"]["status"] == "available"
     assert modules["trips"]["status"] == "available"
-    assert modules["fingerprint"]["status"] == "available"
+    assert modules["rfid"]["status"] == "available"
     assert modules["boarding"]["status"] == "available"
     assert modules["gps"]["status"] == "available"
     assert modules["notifications"]["status"] == "available"

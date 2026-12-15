@@ -1,7 +1,7 @@
 """Schemas for device provisioning, heartbeats and hardware telemetry.
 
-The device API deliberately accepts only metadata: a matched fingerprint
-template id, coordinates and timestamps. Raw biometric images never cross it.
+The device API deliberately accepts only the normalised RFID UID, coordinates
+and timestamps. Card secrets and biometric data never cross it.
 """
 
 from datetime import datetime
@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.common import EventType, TripStatus
 from app.schemas.boarding import BoardingEventResponse
+from app.schemas.rfid import normalise_uid
 
 DEVICE_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{2,99}$"
 
@@ -140,29 +141,83 @@ class DeviceGpsRequest(BaseModel):
     trip_id: int | None = Field(default=None, gt=0)
 
 
-class DeviceFingerprintEventRequest(BaseModel):
-    """A sensor-side match. The device sends the template id, never an image.
+class DeviceRfidEventRequest(BaseModel):
+    """A card scan forwarded by Node-RED. Only the normalised UID is sent.
 
-    `event_type="auto"` (the default) boards on the first scan and exits on the
-    second, so the driver does not need extra controls.
+    ``event_type="auto"`` boards on the first scan and exits on the second, so
+    the driver never needs a mode switch. ``event_id`` is generated on the ESP32
+    before the event is stored locally and makes retries idempotent.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    sensor_template_id: str = Field(min_length=1, max_length=100)
+    event_id: str | None = Field(default=None, min_length=8, max_length=100)
+    rfid_uid: str = Field(min_length=4, max_length=32)
     event_type: Literal["boarding", "exiting", "auto"] = "auto"
     trip_id: int | None = Field(default=None, gt=0)
+    recorded_at: datetime | None = None
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    gps_valid: bool = False
 
-    @field_validator("sensor_template_id", mode="before")
+    @field_validator("rfid_uid", mode="before")
     @classmethod
-    def normalise_template(cls, value: str) -> str:
-        return value.strip() if isinstance(value, str) else value
+    def normalise_card_uid(cls, value: str) -> str:
+        return normalise_uid(value) if isinstance(value, str) else value
 
 
-class DeviceFingerprintEventResponse(BaseModel):
+class DeviceRfidEventResponse(BaseModel):
     event_type: EventType
     student_id: int
     trip_id: int
+    onboard_count: int
+    idempotent: bool = False
+    # Contact details let Node-RED email the parent without a second API call.
+    # They are returned only to an authenticated device token.
+    student_name: str
+    guardian_email: str | None = None
+    guardian_phone: str | None = None
     event: BoardingEventResponse
+
+
+class DeviceRosterCard(BaseModel):
+    uid: str
+    student_id: int
+    student_code: str
+    first_name: str
+    last_name: str
+    class_name: str | None = None
+    guardian_phone: str | None = None
+    guardian_email: str | None = None
+
+
+class DeviceRosterResponse(BaseModel):
+    generated_at: datetime
+    cards: list[DeviceRosterCard]
+    total: int
+
+
+class DeviceTripStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    trip_id: int | None = Field(default=None, gt=0)
+    recorded_at: datetime | None = None
+
+
+class DeviceTripStartResponse(BaseModel):
+    trip: ActiveTripBrief
+    started: bool
+    idempotent: bool = False
+
+
+class DeviceTripCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    remaining_onboard: int = Field(default=0, ge=0, le=500)
+    recorded_at: datetime | None = None
+
+
+class DeviceTripCompleteResponse(BaseModel):
+    trip: ActiveTripBrief
+    completed: bool
+    remaining_onboard: int

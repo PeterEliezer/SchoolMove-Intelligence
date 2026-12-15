@@ -155,7 +155,7 @@ def delete_student(
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Student is referenced by trips, events or fingerprints and cannot be deleted",
+            detail="Student is referenced by trips, events or RFID cards and cannot be deleted",
         ) from exc
 
 

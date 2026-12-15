@@ -37,7 +37,7 @@ class BoardingEventResponse(BaseModel):
 
 
 class BoardingEventCreate(BaseModel):
-    """Manual or fingerprint-verified event; the trip supplies the bus."""
+    """Manual or RFID-verified event; the trip supplies the bus."""
 
     model_config = ConfigDict(extra="forbid")
 

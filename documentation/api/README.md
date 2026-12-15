@@ -33,11 +33,11 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | GET | `/api/transport-assignments/{id}` | admin or guardian | Assignment details with nested student, route, bus and stops |
 | PATCH | `/api/transport-assignments/{id}` | admin | Update an assignment |
 | DELETE | `/api/transport-assignments/{id}` | admin | Remove an assignment |
-| GET | `/api/fingerprint-enrollments` | admin or guardian | Paginated enrolment metadata (`q`, `status`, `student_id`, `limit`, `offset`), scoped by role |
-| POST | `/api/fingerprint-enrollments` | admin | Enrol a student's sensor template metadata |
-| GET | `/api/fingerprint-enrollments/{id}` | admin or guardian | Enrolment details with a student summary (guardians see only linked children) |
-| PATCH | `/api/fingerprint-enrollments/{id}` | admin | Update template/device metadata or status |
-| DELETE | `/api/fingerprint-enrollments/{id}` | admin | Remove an enrolment |
+| GET | `/api/rfid-cards` | admin or guardian | Paginated card list (`q`, `status`, `student_id`, `limit`, `offset`), scoped by role |
+| POST | `/api/rfid-cards` | admin | Link one card UID to a student |
+| GET | `/api/rfid-cards/{id}` | admin or guardian | Card details with a student summary (guardians see only linked children) |
+| PATCH | `/api/rfid-cards/{id}` | admin | Replace the UID/label or change the card status |
+| DELETE | `/api/rfid-cards/{id}` | admin | Delete a card link |
 | GET | `/api/boarding-events` | admin, driver or guardian | Paginated event list (`q`, `event_type`, `status`, `trip_id`, `student_id`, `limit`, `offset`), scoped by role |
 | GET | `/api/boarding-events/{id}` | admin, driver or guardian | Event details with student and trip summaries (scoped by role) |
 | POST | `/api/events/boarding` | admin or assigned driver | Record a boarding event on an active trip |
@@ -84,7 +84,10 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 | POST | `/api/devices/heartbeat` | device token | Liveness ping; returns bus and active trip |
 | GET | `/api/devices/status` | device token | Device self-check: assignment, active trip, last heartbeat |
 | POST | `/api/devices/gps` | device token | Record a position as `source=device` |
-| POST | `/api/devices/fingerprint-event` | device token | Resolve a sensor match through shared boarding logic |
+| POST | `/api/devices/rfid-event` | device token | Resolve a card UID through shared boarding logic; idempotent by `event_id` |
+| GET | `/api/devices/roster` | device token | Active RFID roster for offline card checks |
+| POST | `/api/devices/trips/start` | device token | Start the bus's next scheduled trip |
+| POST | `/api/devices/trips/{id}/complete` | device token | Complete a trip only when no students are onboard |
 | GET | `/api/buses` | admin, driver or guardian | Paginated bus list (`q`, `status`, `limit`, `offset`), scoped by role |
 | POST | `/api/buses` | admin | Register a bus |
 | GET | `/api/buses/{id}` | admin, driver or guardian | Bus details with assigned drivers |
@@ -172,11 +175,11 @@ To use Swagger's **Authorize** button, call `POST /api/auth/token` with form fie
 
 | Backend role | Frontend workspace | Access |
 | --- | --- | --- |
-| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, fingerprint, boarding, GPS, notification, incident and inspection reads and writes |
-| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, GPS positions for assigned buses/trips, own incidents and inspections; no people, assignment, fingerprint, driver-list or notification-inbox access (403) |
-| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, fingerprint metadata, boarding events, buses/routes/trips/GPS positions used by those children, plus their own notification inbox and linked-child incidents; no driver records (403) |
+| `admin` | `/admin` | all administrator modules; all people, assignment, fleet, trip, RFID, boarding, GPS, notification, incident and inspection reads and writes |
+| `driver` | `/driver` | own driver profile, buses assigned to them, all active routes, own trips and their boarding/exiting events, GPS positions for assigned buses/trips, own incidents and inspections; no people, assignment, RFID, driver-list or notification-inbox access (403) |
+| `guardian` | `/parent` | own guardian profile, only linked children, their transport assignments, RFID card metadata, boarding events, buses/routes/trips/GPS positions used by those children, plus their own notification inbox and linked-child incidents; no driver records (403) |
 
-A guardian without a matching `guardians` row sees empty student/assignment/bus/route/fingerprint/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, fingerprint, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, fingerprint, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip. Reports are read-only: school-wide overview/attendance/incident reports are administrator-only, trip history follows the normal trip reader scope, and child history is guardian-only.
+A guardian without a matching `guardians` row sees empty student/assignment/bus/route/RFID/boarding/GPS/notification lists. A driver receives HTTP 403 for people, assignment, RFID, driver-list and notification-inbox endpoints. Requests without a token receive HTTP 401. All people, assignment, fleet, RFID, incident-triage and inspection-correction writes require the `admin` role; boarding events, inspections and incident reports also allow the relevant assigned driver. GPS writes require the `admin` role or the driver assigned to the selected bus/trip. Reports are read-only: school-wide overview/attendance/incident reports are administrator-only, trip history follows the normal trip reader scope, and child history is guardian-only.
 
 ## Students and guardians
 
@@ -210,7 +213,7 @@ List response shape (students and guardians are analogous):
 { "items": [], "total": 0, "limit": 50, "offset": 0 }
 ```
 
-Each student response includes its guardian links; each guardian response includes linked student summaries. Deleting a record referenced by fingerprints, trips or events returns 409 rather than breaking referential integrity.
+Each student response includes its guardian links; each guardian response includes linked student summaries. Deleting a record referenced by RFID cards, trips or events returns 409 rather than breaking referential integrity.
 
 ## Fleet, drivers and routes
 
@@ -298,28 +301,41 @@ Responses include nested `route`, `bus` and `driver` summaries plus `status`, `s
 
 Lifecycle actions are separate POST endpoints. `start` accepts `scheduled` or `delayed`, sets `actual_start`, and returns 409 if the bus or driver already has another active trip. `complete` accepts only `active` and sets `actual_end`. `delay` accepts only `scheduled`; `cancel` accepts `scheduled` or `delayed`. Illegal transitions return 409. Admins may perform every action; drivers may act only on trips assigned to their profile. Guardians may read trips whose route is used by an active assignment for a linked child, but may not perform lifecycle actions.
 
-## Fingerprint enrolments
+## RFID cards
 
-Record only the sensor's matched template ID and enrolment metadata — never a fingerprint image or raw template data:
+One card UID maps to exactly one student. Only the UID, an optional label and the
+status are stored; there is no card secret or biometric data:
 
 ```http
-POST /api/fingerprint-enrollments
+POST /api/rfid-cards
 Authorization: Bearer <admin_token>
 Content-Type: application/json
 
 {
   "student_id": 1,
-  "sensor_template_id": "TPL-001",
-  "sensor_device_id": "DEV-01",
-  "status": "pending"
+  "uid": "A1B2C3D4",
+  "label": "Blue school card",
+  "status": "enrolled"
 }
 ```
 
-`student_id` must reference an existing student (422) and the template ID is trimmed, required and unique per device (409), including when `sensor_device_id` is omitted. Extra fields such as `raw_image` are rejected (422). Responses include a nested `student` summary plus `status`, `enrolled_at` and `disabled_at`. `student_id` cannot be changed after creation.
+UIDs are trimmed, upper-cased and stripped of `:`, `-`, `_` and spaces, so
+`a1:b2:c3:d4` and `A1B2C3D4` are the same card. The UID must be 4-32 hexadecimal
+characters, unique across all cards (409), and `student_id` must reference a
+student (422). A student may have only one `enrolled` card at a time (409);
+disable the old card before linking a new one. Extra fields are rejected (422).
+Responses include a nested `student` summary plus `status`, `assigned_at` and
+`disabled_at`. `student_id` cannot be changed after creation.
 
-`PATCH` accepts `sensor_template_id`, `sensor_device_id` and `status`; explicit nulls for the template or status return 422, while setting `sensor_device_id` to null is allowed. Status transitions maintain timestamps: `pending` clears both, `enrolled` sets `enrolled_at` once and clears `disabled_at`, and `disabled` sets `disabled_at` without losing `enrolled_at`.
+`PATCH` accepts `uid`, `label` and `status`; explicit nulls for `uid` or `status`
+return 422. `pending` clears both timestamps, `enrolled` stamps `assigned_at`
+once and clears `disabled_at`, and `disabled` stamps `disabled_at` without
+losing `assigned_at`.
 
-List responses use `{ items, total, limit, offset }` and support `q` across student names/codes and template/device IDs plus `status` and `student_id` filters. Admins see all enrolments, guardians see only metadata for linked children, drivers receive 403, and anonymous callers receive 401. Deleting a student with enrolment metadata returns 409 until the enrolments are removed.
+List responses use `{ items, total, limit, offset }` and support `q` across
+student names/codes and card UIDs/labels plus `status` and `student_id` filters.
+Admins see all cards, guardians see only cards for linked children, drivers
+receive 403, and anonymous callers receive 401.
 
 ## Boarding and exiting events
 
@@ -340,7 +356,7 @@ Content-Type: application/json
 }
 ```
 
-Events require an `active` trip (409 otherwise). The student must have an active transport assignment on the trip's route and either the trip's bus or no bus (422). `verification_method` defaults to `manual`; `fingerprint` requires an `enrolled` fingerprint template for the student and, when supplied, the matching `device_id` (422). Raw fingerprint images or template data are rejected as extra fields. `bus_id` and `event_timestamp` are derived on the server.
+Events require an `active` trip (409 otherwise). The student must have an active transport assignment on the trip's route and either the trip's bus or no bus (422). `verification_method` defaults to `manual`; `rfid` requires an `enrolled` RFID card for the student (422). Card UIDs and biometric data are not accepted on this endpoint; the device API resolves the UID. `bus_id` and `event_timestamp` are derived on the server.
 
 A student may have at most one boarding and one exiting record per trip (409 on a duplicate), and an exiting event requires a non-void boarding record first. `PATCH /api/boarding-events/{id}` accepts `verification_method`, `device_id`, `latitude`, `longitude` and `status` (`recorded`, `corrected`, `void`); the student, trip and event type cannot change. An active exiting record blocks voiding its boarding record until the exiting record is voided.
 
@@ -427,7 +443,7 @@ Response (`201`; the only time `token` is shown):
 
 Device ids are unique. A `bus_id` may have only one registered device (409); it must reference an existing bus (422). `GET /api/devices` lists devices with `online`, `firmware_version` and `last_seen_at` and never returns the token or its hash. `PATCH` accepts `name`, `bus_id` and `is_active`; `POST /api/devices/{device_id}/token` returns a new token and invalidates the old one.
 
-Heartbeat, GPS and fingerprint requests all require `X-Device-Token`. An unknown token, a deactivated device or a rotated token returns 401.
+Heartbeat, GPS, roster, RFID and trip requests all require `X-Device-Token`. An unknown token, a deactivated device or a rotated token returns 401.
 
 ```http
 POST /api/devices/heartbeat
@@ -450,14 +466,71 @@ Content-Type: application/json
 The device must be assigned to a bus (409 otherwise). `trip_id` is optional and must belong to that bus (422); without it, the bus's active trip is attached when one exists. The stored row has `source=device` and appears in the normal history, latest-per-bus and trip-track reads.
 
 ```http
-POST /api/devices/fingerprint-event
+GET /api/devices/roster
+X-Device-Token: smd_...
+```
+
+Returns every `enrolled` card for a student with an active assignment on the
+device's bus (or a bus-neutral assignment), with the student code, name, class
+and primary guardian phone/e-mail. The ESP32 caches this list in LittleFS so
+unknown-card rejection works offline. Refresh it at boot and every 15 minutes.
+
+```http
+POST /api/devices/rfid-event
 X-Device-Token: smd_...
 Content-Type: application/json
 
-{ "sensor_template_id": "7", "event_type": "auto" }
+{
+  "event_id": "ESP32-BUS-001-1a2b3c4d-9f8e7d6c",
+  "rfid_uid": "A1B2C3D4",
+  "event_type": "boarding",
+  "trip_id": 12,
+  "recorded_at": "2026-12-14T06:12:33Z",
+  "latitude": -1.4995,
+  "longitude": 29.634,
+  "gps_valid": true
+}
 ```
 
-Only a matched sensor template ID is accepted; images and raw templates are rejected. The template must be an `enrolled` fingerprint enrolment for this device, or a device-neutral enrolment (404 otherwise). An active trip for the device's bus is required (409 otherwise). `event_type` is `boarding`, `exiting` or `auto` (default). `auto` boards on the first scan for that student and trip and exits on the second, using the same shared service as manual events; duplicate, ordering and assignment rules therefore match exactly. The response includes `event_type`, `student_id`, `trip_id` and the full boarding event.
+The UID must be an `enrolled` card (404 otherwise). An active trip for the
+device's bus is required (409 otherwise), unless the event carries the original
+timestamp of a trip that has already completed — this allows a bus that stored
+scans offline to sync after the driver completed the trip. `event_type` is
+`boarding`, `exiting` or `auto` (default); `auto` boards on the first scan for
+that student and trip and exits on the second. The shared boarding service
+enforces assignment, ordering and duplicate rules.
+
+`event_id` is generated on the ESP32 before the event is stored locally. It is
+unique in the database: a retried POST returns the original event with HTTP 200
+and `idempotent: true` instead of creating a duplicate. Coordinates are stored
+only when `gps_valid` is true. The response includes `event_type`, `student_id`,
+`trip_id`, `onboard_count`, `student_name`, primary `guardian_email` /
+`guardian_phone` (for Node-RED notifications) and the full boarding event.
+
+```http
+POST /api/devices/trips/start
+X-Device-Token: smd_...
+Content-Type: application/json
+
+{ "recorded_at": "2026-12-14T06:00:00Z" }
+```
+
+Starts the bus's next `scheduled`/`delayed` trip. If the bus already has an
+active trip, that trip is returned with `started: false` and
+`idempotent: true`. No scheduled trip returns 409.
+
+```http
+POST /api/devices/trips/12/complete
+X-Device-Token: smd_...
+Content-Type: application/json
+
+{ "remaining_onboard": 0, "recorded_at": "2026-12-14T07:10:00Z" }
+```
+
+Completes an active trip only when the backend's onboard count and the reported
+`remaining_onboard` are both zero. Otherwise it returns 409 with
+`detail.remaining_onboard`. The ESP32 already refuses locally when its own count
+is above zero; the backend check protects against a faulty or modified device.
 
 Sensitive student data must never be exposed to unauthorized roles or to device tokens.
 

@@ -1,6 +1,6 @@
 # Testing
 
-Latest verified totals: **103 backend tests passed**, **67 frontend tests passed across 14 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
+Latest verified totals: **110 backend tests passed**, **67 frontend tests passed across 14 files**, `alembic check` reported no schema drift, and `npm run build` succeeded.
 
 ## Commands
 
@@ -30,7 +30,7 @@ npm run build
 - Guardian linking: primary-flag replacement, duplicate-link 409, listing and unlinking are covered.
 - Access scoping: admins see all students, guardians see only children linked to their `user_id`, drivers get 403, and anonymous callers get 401.
 - `GET /api/guardians/me` returns the caller's guardian profile or 404 when no profile is linked.
-- Deleting a record referenced by fingerprints, trips or events returns 409 and preserves referential integrity.
+- Deleting a record referenced by RFID cards, trips or events returns 409 and preserves referential integrity.
 - Bus CRUD: registration/device uniqueness, capacity validation, search/status/pagination and 409 when trips reference a bus.
 - Driver CRUD: driver-role user validation, unique codes, own-profile endpoint, search/status/pagination and 409 when trips reference a driver.
 - Bus-driver assignments: create, duplicate 409, listing and removal.
@@ -45,13 +45,13 @@ npm run build
 - Trip updates: rescheduling/reassignment, extra/status fields and explicit nulls rejected, active reassignment conflict (409), and 404 for unknown ids.
 - Trip lifecycle: scheduled/delayed -> active -> completed, delay/cancel paths, illegal transitions (409) and the active bus/driver conflict guard.
 - Trip role scopes: admins manage all trips, drivers manage only their own, guardians see only linked children's routes, and anonymous callers get 401.
-- Fingerprint enrolment CRUD: nested student summaries, `q`/`status`/`student_id` filters, pagination and student reference validation.
-- Fingerprint validation: blank/extra fields rejected, template uniqueness per device including null devices, and student deletion blocked while enrolments exist.
-- Fingerprint status bookkeeping: `pending` clears timestamps, `enrolled` stamps `enrolled_at`, and `disabled` preserves the original enrolment time.
-- Fingerprint role scopes: admins see all metadata, guardians see only linked children, drivers get 403, anonymous callers get 401, and null template/status updates are rejected.
+- RFID card CRUD: nested student summaries, `q`/`status`/`student_id` filters, pagination, UID normalisation (case and separators) and student reference validation.
+- RFID validation: blank/non-hex/extra fields rejected, global UID uniqueness (409), one active card per student (409) and replacement after disabling.
+- RFID status bookkeeping: `pending` clears timestamps, `enrolled` stamps `assigned_at`, and `disabled` preserves the original assignment time.
+- RFID role scopes: admins manage every card, guardians see only linked children, drivers get 403 and anonymous callers get 401; null UID/status updates are rejected.
 - Boarding/exiting lifecycle: manual manifestation, duplicate 409s, board-before-exit ordering, corrections, voiding and the boarding-void guard against an active exiting record.
-- Boarding validation: active-trip requirement, missing/unassigned students (422), bus/route assignment matching, coordinate ranges and rejection of extra payloads such as raw fingerprint images.
-- Fingerprint event verification: enrolled-template requirement, optional device matching, disabled-template rejection and switching the verification method after recording.
+- Boarding validation: active-trip requirement, missing/unassigned students (422), bus/route assignment matching, coordinate ranges and rejection of extra payloads such as card secrets.
+- RFID boarding verification: an `enrolled` card is required for `verification_method=rfid`, disabled cards are rejected and the verification method can change after recording.
 - Boarding role scopes: admins manage all events, drivers see/manage only their own trips (404 elsewhere), guardians read linked children's events and manifest but receive 403 on writes, and anonymous callers get 401.
 - Manifest reconciliation: bus/effective-date filtering, duplicate assignment collapse, void-event exclusion and expected/boarded/exited counts.
 - GPS ingestion: default `manual` source, explicit `simulation`/`device` sources, nested bus/trip summaries, optional trip, coordinate/accuracy validation and a five-minute future timestamp guard.
@@ -61,7 +61,8 @@ npm run build
 - Device tokens: uniqueness, SHA-256 storage (no raw token in the database), rotation invalidating the old token, and deactivation blocking further requests.
 - Device heartbeat: updates `last_seen_at`/firmware, returns the active trip, and drives `hardware_connected`/`devices_online` until the timeout expires.
 - Device GPS: derives the bus from the token, stores `source=device`, rejects an extra `source` field, validates coordinates/timestamps and active-trip association, and refuses devices without a bus.
-- Device fingerprint events: resolves device-scoped enrolments, records boarding/exiting through the same service as manual events, boards on the first `auto` scan and exits on the second, and rejects unknown templates, missing active trips and assignment mismatches.
+- Device RFID events: resolves the card UID to a student, records boarding/exiting through the same service as manual events, boards on the first `auto` scan and exits on the second, is idempotent by `event_id`, and rejects unknown cards, missing active trips and assignment mismatches.
+- Device roster and trip button: the roster lists active enrolled cards for the device bus with guardian contact, trip start is idempotent, and completion is refused (409) while students remain onboard.
 - Notification fan-out: manual administrator messages reach every guardian linked to a student, and boarding, trip delay and incident flows create simulated rows automatically.
 - Notification inbox: guardian-only scoping, driver 403, unread filtering, per-row read/unread toggling, read-all counts and validation when a student has no guardian.
 - Incident lifecycle: report/triage/list/detail, guardian visibility, driver ownership checks, unknown/mismatched trip-bus validation and null-update rejection.
@@ -88,8 +89,8 @@ Tests override `get_db` with an isolated in-memory SQLite database, so the devel
 - Parent children cards show guardian-scoped route, bus and stop details without hiding the child list when assignment loading fails.
 - Admin trips screen lists nested trip details, schedules trips from the form and starts a scheduled trip in one click.
 - Driver trip workspace shows only scoped trips with lifecycle actions, and driver home highlights the active trip.
-- Admin fingerprint screen lists template/device/status metadata, enrols a template from the form, confirms deletion in two steps and shows the metadata-only privacy notice.
-- Parent child cards show guardian-scoped fingerprint enrolment metadata and keep the child list visible when enrolment loading fails.
+- Admin RFID screen lists card UID/status metadata, links a card from the form, confirms deletion in two steps and shows the privacy notice.
+- Parent child cards show guardian-scoped RFID card metadata and keep the child list visible when card loading fails.
 - Admin boarding screen lists events with verification metadata, records manual events, and voids in two steps.
 - Driver passengers screen loads the active trip manifest and records boarding for a pending passenger.
 - Admin live map shows latest bus positions with source labels and the SIMULATION MODE/hardware-not-connected notice, switches to DEVICE GPS ACTIVE from health, and records a simulated position from the form.
@@ -114,4 +115,4 @@ positions) returned 200/201.
 
 ## Not yet tested
 
-GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections, reports and the authenticated device API are covered. Still untested automatically: physical ESP32 hardware, real AS608/GPS readings, firmware flashing and flashing-time Wi-Fi behaviour, background simulation, external notification delivery and a full hosted device round trip. Guardian self-service edits are intentionally not exposed.
+GPS ingestion, latest-per-bus, trip tracks, notifications, incidents, inspections, reports, RFID cards and the authenticated device API (including roster, trip start/complete and idempotency) are covered. Still untested automatically: physical ESP32/RC522/GPS/SIM800L/LCD hardware, firmware compilation and flashing, Wi-Fi behaviour around flashing, Node-RED flow execution against a live broker, external e-mail/Telegram/SMS delivery and a full hosted device round trip. Guardian self-service edits are intentionally not exposed.

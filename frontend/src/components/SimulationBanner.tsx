@@ -18,7 +18,7 @@ export function SimulationBanner({ context }: { context: string }) {
           {devicesOnline > 0
             ? `${devicesOnline} vehicle device${devicesOnline === 1 ? '' : 's'} online. `
             : ''}
-          Device-reported GPS and fingerprint events are live; other rows stay labelled by source.
+          Device-reported GPS and RFID events are live; other rows stay labelled by source.
           Alert delivery is still in-app only.
         </p>
       </div>

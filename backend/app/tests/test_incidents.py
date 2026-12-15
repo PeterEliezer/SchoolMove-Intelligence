@@ -243,7 +243,7 @@ def test_driver_cannot_report_another_drivers_bus(
         json={
             "bus_id": bus_one.id,
             "incident_type": "hardware_failure",
-            "description": "The fingerprint reader is unresponsive.",
+            "description": "The RFID reader is unresponsive.",
         },
     )
     assert own.status_code == 201, own.text

@@ -240,20 +240,27 @@ require a redeploy:
 1. Set `DEVICE_PROVISIONING_KEY` on Render to a long random value (or register
    with an administrator login instead), and restart the service.
 2. Register the device with `POST /api/devices/register` and assign its bus.
-3. Put the returned `smd_...` token and the `https://...onrender.com` base URL
-   into the firmware `include/config.h`, then flash the board.
-4. Confirm `GET /api/health` reports `hardware_connected: true` and
+3. Run the Node-RED gateway on a small always-on host (a school PC, Raspberry Pi
+   or Node-RED hosting provider). Set `BACKEND_BASE_URL` to the
+   `https://...onrender.com` URL and add the Telegram/SMTP settings. The ESP32 is
+   not given the backend URL; `NODERED_BASE_URL` points at Node-RED, for example
+   `http://192.168.1.10:1880/schoolmove`.
+4. Put the returned `smd_...` token, `DEVICE_ID` and `NODERED_BASE_URL` into the
+   firmware `include/config.h`, then flash the board.
+5. Confirm `GET /api/health` reports `hardware_connected: true` and
    `devices_online: 1` after the first heartbeat, within
-   `DEVICE_HEARTBEAT_TIMEOUT_SECONDS` (default 180 s).
+   `DEVICE_HEARTBEAT_TIMEOUT_SECONDS` (default 180 s), and that
+   `GET http://<node-red>:1880/schoolmove/status` reports the backend reachable.
 
 The Render free instance sleeps when idle. The firmware allows 25 s per request
 and retries; a cold start can take close to a minute, so the first heartbeat
-after a sleep may fail and succeed on the next one. The fingerprint sensor and
-GPS still work locally while the backend wakes, and the device buffers up to 20
-GPS fixes.
+after a sleep may fail and succeed on the next one. RFID scanning, local trip
+safety and trip/onboard state stay on the ESP32 while the backend wakes; scans
+queue in LittleFS and sync later. Parent SMS is independent of the Wi-Fi path and
+uses the SIM800L queue.
 
-HTTPS is used automatically when the firmware base URL starts with `https://`.
-The pilot firmware calls `setInsecure()`; install a CA certificate before real
+HTTPS is used automatically when a firmware URL starts with `https://`. The
+pilot firmware calls `setInsecure()`; install a CA certificate before real
 child data is handled.
 
 Full wiring, API contracts and troubleshooting are in
@@ -264,6 +271,7 @@ Full wiring, API contracts and troubleshooting are in
 Device ingestion is implemented, but a deployment only shows live telemetry
 after a physical unit is provisioned and heartbeating. Until then
 `/api/health` reports `hardware_connected: false`, GPS positions are manual or
-simulated, and the UI labels them accordingly. Guardian notifications remain
-in-app only and are marked `simulated`. Hosting makes the software testable on
-real phones; it does not by itself make the tracking live.
+simulated, and the UI labels them accordingly. Backend notification rows remain
+in-app and marked `simulated`; external e-mail, Telegram and SMS are sent by
+Node-RED and the ESP32 GSM path. Hosting makes the software testable on real
+phones; it does not by itself make the tracking live.

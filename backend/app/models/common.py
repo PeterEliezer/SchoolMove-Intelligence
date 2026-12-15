@@ -78,7 +78,7 @@ class EventType(str, Enum):
 
 
 class VerificationMethod(str, Enum):
-    FINGERPRINT = "fingerprint"
+    RFID = "rfid"
     MANUAL = "manual"
 
 

@@ -1,9 +1,9 @@
 """Boarding and exiting events with a trip passenger manifest.
 
 Events are recorded manually by an administrator or the trip's assigned driver,
-or with `verification_method=fingerprint` after checking that the student has an
-active enrolled template. The sensor performs matching; this API never receives
-a fingerprint image or raw template.
+or with `verification_method=rfid` after checking that the student has an
+active RFID card. The RC522 reader performs the card read; this API never
+receives card secrets or biometric data.
 """
 
 from datetime import date
