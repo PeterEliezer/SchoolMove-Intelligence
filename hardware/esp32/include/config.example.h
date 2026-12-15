@@ -11,9 +11,15 @@
 // ---------------------------------------------------------------------------
 // Network
 // ---------------------------------------------------------------------------
-// The ESP32 only supports 2.4 GHz Wi-Fi networks.
+// The ESP32 only supports 2.4 GHz Wi-Fi networks. The unit joins the school's
+// Wi-Fi router (or a phone hotspot) with the credentials below; the router is
+// only used to reach Node-RED on the LAN.
 #define WIFI_SSID "your-wifi-name"
 #define WIFI_PASSWORD "your-wifi-password"
+// A connect attempt that produces neither success nor an explicit failure is
+// abandoned after this long; failed attempts retry with exponential backoff.
+#define WIFI_ATTEMPT_TIMEOUT_MS 20000UL
+#define WIFI_MAX_RETRY_DELAY_MS 60000UL
 
 // Node-RED is the only HTTP endpoint the vehicle unit talks to. Node-RED then
 // forwards device traffic to the FastAPI backend and runs the automation flows.
@@ -47,10 +53,10 @@
 #define RFID_MOSI_PIN 32
 
 // ---------------------------------------------------------------------------
-// GPS module (NEO-6M / NEO-8M, UART2)
+// GPS module (NEO-6M, UART2)
 // ---------------------------------------------------------------------------
-// GPS TX -> ESP32 GPIO16 (UART2 RX)
-// GPS RX -> ESP32 GPIO17 (UART2 TX, optional)
+// NEO-6M TX -> ESP32 GPIO16 (UART2 RX)
+// NEO-6M RX -> ESP32 GPIO17 (UART2 TX, optional)
 // GPS is optional: the firmware records events with gps_valid=false when no
 // fix is available. VCC 3.3 V (many breakouts accept 5 V), GND common.
 #define GPS_RX_PIN 16
@@ -68,12 +74,14 @@
 #define GSM_RX_PIN 26
 #define GSM_TX_PIN 27
 #define GSM_BAUD 9600
+// SMS goes to the student's primary guardian (parent) only. School
+// administrators use the dashboard; they are not sent SMS by the unit.
 #define ENABLE_GSM_SMS 1
 // Prefix added to local numbers such as 0788123456.
 #define SMS_COUNTRY_CODE "+250"
 
 // ---------------------------------------------------------------------------
-// 16x2 I2C LCD (PCF8574 backpack)
+// 16x2 I2C LCD (PCF8574 backpack) at address 0x27.
 // ---------------------------------------------------------------------------
 #define LCD_SDA_PIN 21
 #define LCD_SCL_PIN 22
@@ -106,7 +114,7 @@
 // ---------------------------------------------------------------------------
 // Behaviour
 // ---------------------------------------------------------------------------
-#define GPS_SEND_INTERVAL_MS 10000UL
+#define GPS_SEND_INTERVAL_MS 10000UL     // report a fix to Node-RED this often
 #define HEARTBEAT_INTERVAL_MS 30000UL
 #define ROSTER_REFRESH_MS 900000UL        // 15 minutes
 #define RFID_RESCAN_COOLDOWN_MS 3000UL    // same card returns within 3 s

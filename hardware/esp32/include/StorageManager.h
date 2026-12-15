@@ -27,6 +27,10 @@ class StorageManager {
 
   bool appendRejected(const String& jsonLine);
 
+  // Re-key queued events when a locally started trip is bound to the backend
+  // trip id. Returns true when the rewrite succeeded.
+  bool remapTripId(int fromTripId, int toTripId);
+
   bool saveRoster(const String& json);
   bool loadRoster(String& json);
 

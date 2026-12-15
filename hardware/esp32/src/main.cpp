@@ -13,6 +13,10 @@
  * The physical button only starts or completes a trip. It never switches
  * between "boarding" and "drop-off" modes; the direction is inferred from the
  * student's local onboard state.
+ *
+ * The unit never blocks on the network: if the router or Node-RED is down, a
+ * trip starts locally with a provisional id and is bound to the backend trip
+ * id on the next successful sync (queued events are re-keyed then).
  */
 
 #include <Arduino.h>
@@ -60,11 +64,12 @@ void gsmTask(void* context) {
 
 void setBackgroundLed() {
   bool wifi = WiFiManager::connected();
-  bool trip = TripManager::instance().isActive();
+  TripState state = TripManager::instance().state();
   AlertLevel level = AlertLevel::INFO;
-  if (!wifi && trip) level = AlertLevel::ERROR;
+  if (!wifi && state != TripState::IDLE) level = AlertLevel::ERROR;
   else if (!wifi) level = AlertLevel::WARNING;
-  else if (trip) level = AlertLevel::SUCCESS;
+  else if (state == TripState::CLOSING) level = AlertLevel::WARNING;
+  else if (state == TripState::ACTIVE) level = AlertLevel::SUCCESS;
   AlertManager::instance().setBackground(level);
 }
 
@@ -74,17 +79,20 @@ void handleButtonPress() {
     return;
   }
 
-  if (!WiFiManager::connected()) {
-    AlertManager::instance().trigger(
-        AlertLevel::ERROR,
-        TripManager::instance().isActive() ? "No Wi-Fi: cannot complete" : "No Wi-Fi: cannot start",
-        4500);
+  if (TripManager::instance().isClosing()) {
+    AlertManager::instance().trigger(AlertLevel::WARNING, "Sync pending", 4000);
     return;
   }
 
   if (!TripManager::instance().isActive()) {
-    TripManager::instance().setStartPending(true);
-    AlertManager::instance().trigger(AlertLevel::INFO, "Starting trip...", 3000);
+    if (WiFiManager::connected()) {
+      TripManager::instance().setStartPending(true);
+      AlertManager::instance().trigger(AlertLevel::INFO, "Starting trip...", 3000);
+    } else {
+      // Record the trip locally; it binds to the backend trip id on reconnect.
+      TripManager::instance().startLocal();
+      AlertManager::instance().trigger(AlertLevel::WARNING, "Offline trip started", 4000);
+    }
     return;
   }
 
@@ -95,8 +103,13 @@ void handleButtonPress() {
     return;
   }
 
-  TripManager::instance().setCompletePending(true);
-  AlertManager::instance().trigger(AlertLevel::INFO, "Completing trip...", 3000);
+  if (WiFiManager::connected() && TripManager::instance().bound()) {
+    TripManager::instance().setCompletePending(true);
+    AlertManager::instance().trigger(AlertLevel::INFO, "Completing trip...", 3000);
+  } else {
+    TripManager::instance().queueCompletion();
+    AlertManager::instance().trigger(AlertLevel::WARNING, "Trip ended; sync pending", 4000);
+  }
 }
 
 void pollButton() {

@@ -5,6 +5,7 @@
 
 #include "AlertManager.h"
 #include "AttendanceManager.h"
+#include "GPSManager.h"
 #include "StorageManager.h"
 #include "TimeUtils.h"
 #include "TripManager.h"
@@ -220,6 +221,34 @@ void NodeRedManager::sendOneEvent() {
   Serial.printf("[net] event rejected (HTTP %d): %s\n", code, response.c_str());
 }
 
+void NodeRedManager::sendGps() {
+  if (!GPSManager::instance().hasRecentFix()) return;
+  GpsFix fix = GPSManager::instance().currentFix();
+
+  JsonDocument body;
+  body["latitude"] = fix.latitude;
+  body["longitude"] = fix.longitude;
+  if (fix.accuracy > 0) body["accuracy"] = fix.accuracy;
+  // Only tag a backend trip id. A provisional id would be rejected as 422.
+  if (TripManager::instance().isActive() && TripManager::instance().bound()) {
+    int id = TripManager::instance().tripId();
+    if (id > 0) body["trip_id"] = id;
+  }
+  if (clockValid()) body["recorded_at"] = isoNowUtc();
+  String payload;
+  serializeJson(body, payload);
+
+  String response;
+  int code = httpPost("/api/devices/gps", payload, response);
+  if (code == 200 || code == 201) {
+    Serial.printf("[net] GPS %.6f, %.6f reported\n", fix.latitude, fix.longitude);
+  } else if (code == 401) {
+    noteAuthFailure();
+  } else {
+    Serial.printf("[net] GPS report failed (HTTP %d)\n", code);
+  }
+}
+
 void NodeRedManager::sendStartTrip() {
   JsonDocument body;
   if (clockValid()) body["recorded_at"] = isoNowUtc();
@@ -228,34 +257,73 @@ void NodeRedManager::sendStartTrip() {
 
   String response;
   int code = httpPost("/api/devices/trips/start", payload, response);
+
   if (code == 200 || code == 201) {
     JsonDocument doc;
-    if (!deserializeJson(doc, response)) {
-      int id = doc["trip"]["id"] | 0;
-      String route = doc["trip"]["route_name"] | "";
-      if (id > 0) {
-        TripManager::instance().setActive(id, route);
-        AlertManager::instance().trigger(
-            AlertLevel::SUCCESS, "Trip #" + String(id) + " started", 4000);
-      } else {
-        TripManager::instance().setStartPending(false);
-        AlertManager::instance().trigger(AlertLevel::ERROR, "Start response invalid", 4000);
-      }
-    } else {
+    if (deserializeJson(doc, response)) {
       TripManager::instance().setStartPending(false);
       AlertManager::instance().trigger(AlertLevel::ERROR, "Start response unreadable", 4000);
+      return;
+    }
+    int id = doc["trip"]["id"] | 0;
+    String route = doc["trip"]["route_name"] | "";
+    if (id <= 0) {
+      TripManager::instance().setStartPending(false);
+      AlertManager::instance().trigger(AlertLevel::ERROR, "Start response invalid", 4000);
+      return;
+    }
+
+    if (TripManager::instance().hasTrip()) {
+      // A trip that started offline: adopt the backend id and re-key any events
+      // that are already queued under the provisional id.
+      int previousId = TripManager::instance().tripId();
+      if (TripManager::instance().bindServerTrip(id, route) && previousId > 0) {
+        StorageManager::instance().remapTripId(previousId, id);
+      }
+      AlertManager::instance().trigger(
+          AlertLevel::SUCCESS, "Trip #" + String(id) + " synced", 4000);
+    } else {
+      TripManager::instance().setActive(id, route);
+      AlertManager::instance().trigger(
+          AlertLevel::SUCCESS, "Trip #" + String(id) + " started", 4000);
+    }
+    TripManager::instance().setStartPending(false);
+    bindBackoffMs_ = 2000;
+    return;
+  }
+
+  if (code == 401) noteAuthFailure();
+
+  if (TripManager::instance().startPending()) {
+    TripManager::instance().setStartPending(false);
+    if (code <= 0 || code == 408 || code >= 500) {
+      // The router or Node-RED is unreachable: keep the driver moving and bind
+      // the trip when the link returns.
+      TripManager::instance().startLocal();
+      AlertManager::instance().trigger(AlertLevel::WARNING, "Offline trip started", 4000);
+    } else {
+      AlertManager::instance().trigger(
+          AlertLevel::ERROR, "Cannot start trip (HTTP " + String(code) + ")", 5000);
     }
   } else {
-    TripManager::instance().setStartPending(false);
-    if (code == 401) noteAuthFailure();
-    AlertManager::instance().trigger(
-        AlertLevel::ERROR, "Cannot start trip (HTTP " + String(code) + ")", 5000);
-    Serial.printf("[net] start trip failed (HTTP %d): %s\n", code, response.c_str());
+    bindBackoffMs_ = bindBackoffMs_ < 60000 ? bindBackoffMs_ * 2 : 60000;
+    AlertManager::instance().trigger(AlertLevel::WARNING, "Trip sync pending", 3000);
   }
+  Serial.printf("[net] start trip failed (HTTP %d): %s\n", code, response.c_str());
 }
 
 void NodeRedManager::sendCompleteTrip() {
   int id = TripManager::instance().tripId();
+  bool closing = TripManager::instance().isClosing();
+
+  // Never complete a provisional trip: the backend has no such trip id yet.
+  // Move it to CLOSING and let the bind + events + completion sequence finish.
+  if (!TripManager::instance().bound()) {
+    TripManager::instance().setCompletePending(false);
+    if (!closing) TripManager::instance().queueCompletion();
+    return;
+  }
+
   if (id <= 0) {
     TripManager::instance().setCompletePending(false);
     return;
@@ -272,11 +340,11 @@ void NodeRedManager::sendCompleteTrip() {
       "/api/devices/trips/" + String(id) + "/complete", payload, response);
   if (code == 200 || code == 201) {
     TripManager::instance().clear();
+    completeBackoffMs_ = 2000;
     AlertManager::instance().trigger(AlertLevel::SUCCESS, "Trip completed", 4000);
     return;
   }
 
-  TripManager::instance().setCompletePending(false);
   if (code == 401) noteAuthFailure();
 
   if (code == 409) {
@@ -299,6 +367,23 @@ void NodeRedManager::sendCompleteTrip() {
     AlertManager::instance().trigger(
         AlertLevel::ERROR, "Cannot complete trip (HTTP " + String(code) + ")", 5000);
   }
+
+  if (closing) {
+    // Keep the trip in CLOSING and retry: the driver already ended it locally.
+    // A 409 means the server disagrees about the onboard count, so keep that
+    // specific alert visible instead of replacing it with a generic one.
+    completeBackoffMs_ = completeBackoffMs_ < 60000 ? completeBackoffMs_ * 2 : 60000;
+    if (code != 409) {
+      AlertManager::instance().trigger(AlertLevel::WARNING, "Trip sync pending", 3000);
+    }
+  } else {
+    TripManager::instance().setCompletePending(false);
+    if (code <= 0 || code == 408 || code >= 500) {
+      TripManager::instance().queueCompletion();
+      AlertManager::instance().trigger(
+          AlertLevel::WARNING, "Trip ended; sync pending", 4000);
+    }
+  }
   Serial.printf("[net] complete trip failed (HTTP %d): %s\n", code, response.c_str());
 }
 
@@ -313,11 +398,44 @@ void NodeRedManager::loop() {
     return;
   }
 
+  // A trip started while the link was down: bind it before its events are sent
+  // so every attendance row carries the backend trip id.
+  bool awaitingBind =
+      TripManager::instance().hasTrip() && !TripManager::instance().bound();
+  if (awaitingBind) {
+    if (now - lastBindAttemptMs_ >= bindBackoffMs_) {
+      lastBindAttemptMs_ = now;
+      sendStartTrip();
+      return;
+    }
+    // While the bind backoff waits, keep GPS, heartbeat and roster running.
+  } else if (StorageManager::instance().eventCount() > 0 &&
+             now - lastEventAttemptMs_ >= eventBackoffMs_) {
+    lastEventAttemptMs_ = now;
+    sendOneEvent();
+    return;
+  }
+
   if (TripManager::instance().completePending()) {
     if (now - lastCommandMs_ >= 1500) {
       lastCommandMs_ = now;
       sendCompleteTrip();
     }
+    return;
+  }
+
+  if (TripManager::instance().isClosing() &&
+      StorageManager::instance().eventCount() == 0) {
+    if (now - lastCompleteAttemptMs_ >= completeBackoffMs_) {
+      lastCompleteAttemptMs_ = now;
+      sendCompleteTrip();
+    }
+    return;
+  }
+
+  if (GPSManager::instance().hasRecentFix() && now - lastGpsMs_ >= GPS_SEND_INTERVAL_MS) {
+    lastGpsMs_ = now;
+    sendGps();
     return;
   }
 
@@ -332,12 +450,5 @@ void NodeRedManager::loop() {
   if (!rosterLoaded_ || now - lastRosterMs_ >= rosterInterval) {
     lastRosterMs_ = now;
     syncRoster();
-    return;
-  }
-
-  if (StorageManager::instance().eventCount() > 0 &&
-      now - lastEventAttemptMs_ >= eventBackoffMs_) {
-    lastEventAttemptMs_ = now;
-    sendOneEvent();
   }
 }

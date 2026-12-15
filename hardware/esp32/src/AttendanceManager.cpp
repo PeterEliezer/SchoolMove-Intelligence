@@ -80,7 +80,7 @@ bool AttendanceManager::replaceRoster(const String& json) {
     cards_.swap(next);
   }
   Serial.printf(
-      "[attendance] roster cached: %u card(s)\n", static_cast<unsigned>(cards_.size()));
+      "[attendance] roster cached: %u card(s)\n", static_cast<unsigned>(next.size()));
   StorageManager::instance().saveRoster(json);
   return true;
 }
@@ -160,6 +160,15 @@ ScanResult AttendanceManager::process(const String& rawUid) {
 
   RosterCard card;
   if (!lookup(uid, card)) {
+    // Unknown cards are never auto-registered. Keep a local audit copy so an
+    // administrator can find the UID and link it on the dashboard first.
+    JsonDocument doc;
+    doc["event_type"] = "unknown_card";
+    doc["rfid_uid"] = uid;
+    if (clockValid()) doc["recorded_at"] = isoNowUtc();
+    String line;
+    serializeJson(doc, line);
+    StorageManager::instance().appendRejected(line);
     result.status = ScanStatus::UNKNOWN_CARD;
     return result;
   }

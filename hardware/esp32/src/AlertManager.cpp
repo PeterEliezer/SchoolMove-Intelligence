@@ -81,17 +81,14 @@ AlertSnapshot AlertManager::snapshot() {
 }
 
 void AlertManager::loop() {
-  AlertLevel displayLevel;
-  bool active;
-  {
-    MutexGuard guard(mutex_);
-    active = active_ && static_cast<int32_t>(untilMs_ - millis()) > 0;
-    displayLevel = active ? level_ : background_;
-  }
-  applyLeds(displayLevel);
+  // Hold the same mutex trigger() uses: the network and GSM tasks call
+  // trigger(), so the beep timing must not read half-updated state.
+  MutexGuard guard(mutex_);
+
+  bool active = active_ && static_cast<int32_t>(untilMs_ - millis()) > 0;
+  applyLeds(active ? level_ : background_);
 
   uint32_t now = millis();
-  bool on = buzzerOn_;
   if (beepsLeft_ > 0) {
     if (!buzzerOn_ && now - buzzerPhaseMs_ >= kBeepGapMs) {
       buzzerOn_ = true;
@@ -101,12 +98,11 @@ void AlertManager::loop() {
       buzzerOn_ = false;
       buzzerPhaseMs_ = now;
     }
-    on = buzzerOn_;
   } else {
-    on = false;
+    buzzerOn_ = false;
   }
 
-  int level = on ? HIGH : LOW;
+  int level = buzzerOn_ ? HIGH : LOW;
 #if BUZZER_ACTIVE_HIGH
   digitalWrite(BUZZER_PIN, level);
 #else

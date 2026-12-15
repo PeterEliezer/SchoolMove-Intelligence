@@ -44,23 +44,30 @@ void LcdManager::loop() {
   lastRefreshMs_ = now;
 
   bool wifi = WiFiManager::instance().connected();
-  bool trip = TripManager::instance().isActive();
+  TripState state = TripManager::instance().state();
   int tripId = TripManager::instance().tripId();
   int onboard = TripManager::instance().onboardCount();
+  bool bound = TripManager::instance().bound();
 
-  String line0;
-  if (wifi) {
-    line0 = trip ? "WiFi OK T" + String(tripId) : String("WiFi OK  No trip");
+  String tripLabel;
+  if (state == TripState::IDLE) {
+    tripLabel = "No trip";
+  } else if (!bound) {
+    tripLabel = "T* sync";
   } else {
-    line0 = trip ? "WiFi --  T" + String(tripId) : String("WiFi --  No trip");
+    tripLabel = "T" + String(tripId);
   }
+
+  String line0 = String("WiFi ") + (wifi ? "OK " : "-- ") + tripLabel;
   if (line0.length() > LCD_COLUMNS) line0 = line0.substring(0, LCD_COLUMNS);
 
   AlertSnapshot alert = AlertManager::instance().snapshot();
   String line1;
   if (alert.messageFresh && alert.message.length() > 0) {
     line1 = alert.message;
-  } else if (trip) {
+  } else if (state == TripState::CLOSING) {
+    line1 = "Sync pending";
+  } else if (state == TripState::ACTIVE) {
     line1 = "Onboard: " + String(onboard);
   } else {
     line1 = "Press to start trip";

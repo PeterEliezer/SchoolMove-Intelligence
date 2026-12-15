@@ -13,7 +13,7 @@ node-red
 ```
 
 Import `flows.json` at `http://127.0.0.1:1880`, set the environment variables
-below, enter the SMTP username/password in the **Parent email** node, then
+below, configure the **Parent email** node once (see "Parent e-mail"), then
 deploy.
 
 ## Environment
@@ -26,20 +26,38 @@ $env:BACKEND_BASE_URL = "http://127.0.0.1:8000"
 $env:TELEGRAM_BOT_TOKEN = "<bot token>"
 $env:TELEGRAM_ADMIN_CHAT_ID = "<chat id>"
 $env:EMERGENCY_WEBHOOK_TOKEN = "<long random value>"
-$env:SMTP_HOST = "smtp.example.com"
-$env:SMTP_PORT = "587"
-$env:SMTP_FROM = "schoolmove@example.com"
 node-red
 ```
 
 `hardware/nodered/.env` and `flows_cred.json` are git-ignored. Never put
-passwords, bot tokens or API secrets into `flows.json`.
+passwords, bot tokens or API secrets into `flows.json`. If `SMTP_HOST` is unset
+the flow skips parent e-mail entirely; its only role is to enable that branch.
+
+## Parent e-mail
+
+Node-RED only expands environment variables inside function nodes. The
+`node-red-node-email` node reads its SMTP settings directly from its own
+configuration at startup, so open **Parent email** in the editor and fill in:
+
+| Field | Value |
+| --- | --- |
+| Server | your SMTP host, e.g. `smtp.gmail.com` |
+| Port | `587` (STARTTLS) or `465` with **Use secure connection** ticked |
+| User / Password | the SMTP account; the password is encrypted in `flows_cred.json` |
+| From | the sender address, e.g. `schoolmove@example.com` |
+| To | **leave empty** — the flow addresses each guardian's own e-mail |
+
+In this node the *To* field is also the node's label, which is why it is empty
+in the flow. If you type a name there, every message is sent to that value
+instead of the guardian. Until the node is configured, scans still succeed and
+Node-RED logs `ENOTFOUND` for the mail step only.
 
 ## Routes
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `POST` | `/schoolmove/api/devices/*` | Transparent proxy to `${BACKEND_BASE_URL}/api/devices/*` |
+| `GET` | `/schoolmove/api/devices/*` | Transparent proxy for reads such as `/api/devices/roster` |
 | `POST` | `/schoolmove/emergency` | Telegram alert; requires `X-Emergency-Token` |
 | `GET` | `/schoolmove/status` | Node-RED/backend connectivity and last device activity |
 

@@ -64,18 +64,27 @@ running while the network or modem is slow or offline.
 - **RFID.** One card placement produces at most one event. A card must leave the
   reader before it can be read again.
 - **Unknown cards.** Any UID missing from the cached roster is rejected locally
-  with a red LED, buzzer and `Unknown card`. It is not sent to the backend.
+  with a red LED, buzzer and `Unknown <last4>`. It is never auto-registered and
+  never sent to the backend; the UID is copied to `/rejected.ndjson` so an
+  administrator can authorise it on the dashboard first.
 - **No active trip.** Scans are rejected until the button starts a trip.
 - **Direction.** First scan boards, second scan exits. There is no mode switch.
 - **Button.** Starts the next scheduled trip when idle; completes the trip only
   when the local onboard count is zero. Otherwise it shows `N still onboard`.
-- **Restart.** Trip id, route, onboard student keys and pending state are stored
-  in NVS. The trip is resumed, never auto-ended.
+- **Offline start.** With the router or Node-RED unreachable, the button starts
+  the trip locally with a provisional id so scanning never stops. On reconnect
+  the unit adopts the backend trip id and re-keys its queued events.
+- **Offline completion.** The unit marks the trip `CLOSING`, uploads the
+  remaining scans and confirms the completion when the link returns. The button
+  reports `Sync pending` until then, and a new trip cannot start before the
+  previous one has synced.
+- **Restart.** Trip state, onboard student keys, bound/provisional id and any
+  pending sync are stored in NVS. The trip is resumed, never auto-ended.
 - **Queue.** Every event is written to `/events.ndjson` before sending, with a
   unique `event_id`. 2xx responses remove it; 4xx responses are copied to
   `/rejected.ndjson`; network/5xx errors retry with backoff.
 - **GPS.** Optional. `gps_valid=false` and no coordinates when there is no recent
-  fix.
+  fix; otherwise a position is posted every `GPS_SEND_INTERVAL_MS`.
 - **SMS.** Parent SMS goes to the SIM800L queue and is retried until `+CMGS`.
   Wi-Fi and GSM never share a connection.
 - **Heartbeat.** Interval is adopted from the backend response (default 30 s,

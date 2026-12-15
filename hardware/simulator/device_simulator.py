@@ -132,15 +132,18 @@ def provision(args: argparse.Namespace) -> str:
         args.base_url, "POST", "/api/devices/register", payload=payload, headers=headers
     )
     if status == 409:
+        detail = body.get("detail") if isinstance(body, dict) else body
         raise SystemExit(
-            f"Device '{args.device_id}' already exists. Use --token with its existing "
-            "token, or rotate the token in the admin API."
+            f"Device registration refused (409): {detail}\n"
+            "Each bus can have only one device. Use --token with the existing "
+            "device's token, assign another bus, or remove the old device first."
         )
     if status != 201:
         raise SystemExit(f"Device registration failed ({status}): {body}")
 
     log(f"registered {body['device_id']} (device row #{body['id']})")
-    log("store this token; it is shown only once")
+    log("this token is shown only once; pass it back with --token to reuse it")
+    log(f"token: {body['token']}")
     return body["token"]
 
 
@@ -209,7 +212,7 @@ def complete_trip(base_url: str, headers: dict[str, str], trip_id: int) -> None:
 
 
 def run(args: argparse.Namespace, token: str) -> None:
-    headers = {"X-Device-Token": token}
+    headers = {"X-Device-Token": token, "X-Device-Id": args.device_id}
     now = datetime.now(timezone.utc).astimezone()
     log(f"started at {now.strftime('%H:%M:%S')} against {args.base_url}")
     log("RFID, GPS and trip traffic is simulated, not real hardware")

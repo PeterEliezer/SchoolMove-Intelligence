@@ -4,6 +4,12 @@
 // backend and fans out parent email / Telegram alerts. Because all HTTP runs in
 // this task, a slow or unreachable server never blocks RFID scanning, the LCD
 // or the physical button.
+//
+// Sync order matters:
+//   1. an explicit start or completion request from the button
+//   2. bind a locally started trip so its events carry the backend trip id
+//   3. drain the durable attendance queue
+//   4. confirm a queued completion, then GPS, heartbeat and roster refresh
 
 #pragma once
 
@@ -31,6 +37,11 @@ class NodeRedManager {
   uint32_t eventBackoffMs_ = 1000;
   uint32_t lastCommandMs_ = 0;
   uint32_t lastAuthAlertMs_ = 0;
+  uint32_t lastBindAttemptMs_ = 0;
+  uint32_t bindBackoffMs_ = 2000;
+  uint32_t lastCompleteAttemptMs_ = 0;
+  uint32_t completeBackoffMs_ = 2000;
+  uint32_t lastGpsMs_ = 0;
   bool heartbeatSent_ = false;
   bool rosterLoaded_ = false;
 
@@ -40,6 +51,7 @@ class NodeRedManager {
   void sendHeartbeat();
   void syncRoster();
   void sendOneEvent();
+  void sendGps();
   void sendStartTrip();
   void sendCompleteTrip();
   void noteAuthFailure();

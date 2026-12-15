@@ -16,15 +16,18 @@ class WiFiManager {
   void begin();
   void loop();
 
-  bool connected();
-  String localIp();
-  int rssi();
+  static bool connected();
+  static String localIp();
+  static int rssi();
 
  private:
   WiFiManager() = default;
 
-  uint32_t lastAttemptMs_ = 0;
+  uint32_t attemptStartedMs_ = 0;
+  uint32_t nextAttemptMs_ = 0;
   uint32_t retryDelayMs_ = 2000;
-  bool started_ = false;
+  bool attemptActive_ = false;
   bool wasConnected_ = false;
+
+  void startAttempt();
 };

@@ -29,12 +29,14 @@ no-hardware simulator is in [`hardware/simulator`](../../hardware/simulator).
 | Card held on the reader | One event per physical placement; it must leave the field before it is read again. |
 | Known student, not onboard | Queue a `boarding` event, add to the local onboard set. |
 | Known student, already onboard | Queue an `exiting` event, remove from the local onboard set. |
-| Button, no active trip | Ask the backend to start the next scheduled trip. |
+| Button, no active trip | Ask Node-RED/the backend to start the next scheduled trip. If the link is down, start locally with a provisional id and bind it on reconnect. |
 | Button, active trip, students onboard | Refuse completion: red LED, buzzer, `N still onboard`. |
-| Button, active trip, onboard count 0 | Ask the backend to complete the trip. |
-| ESP32 restart during a trip | Trip id, route and onboard set are reloaded from NVS. The trip is **never** auto-ended. |
-| Wi-Fi or Node-RED down | Scanning continues; events stay in LittleFS and retry later. |
+| Button, active trip, onboard count 0 | Ask the backend to complete the trip. If the link is down, mark the trip `CLOSING` and confirm the completion on reconnect. |
+| ESP32 restart during a trip | Trip id, route, onboard set and any pending sync are reloaded from NVS. The trip is **never** auto-ended. |
+| Wi-Fi or Node-RED down | Scanning continues; events stay in LittleFS and retry later. A trip started offline keeps working. |
+| Offline trip reconnects | The backend trip id is adopted and queued events are re-keyed from the provisional id to it. |
 | GPS has no fix | Event is stored with `gps_valid=false`; no coordinates are invented. |
+| GPS fix available | A position is posted to `/api/devices/gps` every `GPS_SEND_INTERVAL_MS` (10 s). |
 | SIM800L down | SMS stays in the GSM queue and retries; attendance is unaffected. |
 
 The button never switches between boarding and drop-off modes. Direction is
@@ -147,21 +149,35 @@ $env:BACKEND_BASE_URL = "http://127.0.0.1:8000"
 $env:TELEGRAM_BOT_TOKEN = "<bot token>"
 $env:TELEGRAM_ADMIN_CHAT_ID = "<chat id>"
 $env:EMERGENCY_WEBHOOK_TOKEN = "<long random value>"
-$env:SMTP_HOST = "smtp.example.com"
-$env:SMTP_PORT = "587"
-$env:SMTP_FROM = "schoolmove@example.com"
 node-red
 ```
 
-Open the **Parent email** node and enter the SMTP username and password in the
-Node-RED editor. Node-RED stores them in `flows_cred.json`, which is git-ignored.
+Environment variables are read inside function nodes only. The **Parent email**
+node (`node-red-node-email`) keeps its own SMTP settings and does **not** expand
+`${...}` placeholders, so configure it in the editor once:
+
+- Server, port and from address (for example `smtp.gmail.com`, `587`,
+  `schoolmove@example.com`).
+- SMTP username and password. Node-RED stores them in `flows_cred.json`, which is
+  git-ignored.
+- Leave **To** empty. In this node the *To* field doubles as the node label; a
+  value there becomes the recipient of every message and stops the flow from
+  addressing the guardian.
+
+Also set `SMTP_HOST` in the Node-RED environment. The flow does not use its value
+for the connection — it treats it as the "parent e-mail enabled" switch, so
+nothing is queued for the mail node until it is set.
+
 No password, bot token, Wi-Fi password or API secret is stored in `flows.json`.
+Until SMTP is configured, scans, trips and Telegram alerts keep working and the
+mail step is skipped instead of failing.
 
 ### Routes
 
 | Method | Node-RED route | Behaviour |
 | --- | --- | --- |
 | `POST` | `/schoolmove/api/devices/*` | Proxies the path to `${BACKEND_BASE_URL}/api/devices/*`, forwards `X-Device-Token` and returns the backend status/body |
+| `GET` | `/schoolmove/api/devices/*` | Same transparent proxy for device reads such as `/api/devices/roster` |
 | `POST` | `/schoolmove/emergency` | Requires `X-Emergency-Token`; sends a Telegram admin alert |
 | `GET` | `/schoolmove/status` | Reports Node-RED, backend health and the last device request/response |
 
@@ -308,6 +324,29 @@ HTTP 409:
 The firmware refuses locally before making the request when its own onboard
 count is above zero, and still handles a backend 409 if the two disagree.
 
+A trip started while the link is down keeps a provisional id in the reserved
+`2 000 000 000` range. On reconnect the unit calls `/trips/start` again, adopts
+the returned backend id and re-keys the queued events before sending them, so
+the backend never sees a provisional id.
+
+### GPS position
+
+`POST /api/devices/gps`
+
+```json
+{
+  "latitude": -1.4995,
+  "longitude": 29.634,
+  "accuracy": 6.5,
+  "recorded_at": "2026-12-14T06:12:33Z",
+  "trip_id": 12
+}
+```
+
+Sent every `GPS_SEND_INTERVAL_MS` while a recent fix exists. `trip_id` is
+omitted unless a bound trip is active; the backend then uses the bus's active
+trip. Positions are stored with `source=device` and appear on the live map.
+
 ---
 
 ## 6. Offline queue and idempotency
@@ -329,6 +368,16 @@ count is above zero, and still handles a backend 409 if the two disagree.
   until the modem acknowledges `+CMGS`.
 - The roster is cached at `/roster.json`, so unknown-card rejection still works
   after a restart without Wi-Fi. It refreshes every 15 minutes and at boot.
+- An unknown card is rejected locally and copied to `/rejected.ndjson` as an
+  `unknown_card` row (UID + timestamp) so an administrator can authorise it on
+  the dashboard. It is never auto-registered and never sent to the backend.
+- A trip started offline is persisted as `ACTIVE` with `bound=false` and a
+  provisional id. It is bound on the next successful sync and its queued events
+  are rewritten to the backend trip id before they are sent.
+- An offline completion moves the trip to `CLOSING`. The unit finishes binding,
+  drains the remaining events, then confirms the completion with the backend and
+  returns to `IDLE`. Only one trip can be open at a time; the button reports
+  `Sync pending` until the previous trip has synced.
 
 Queue limits are `OFFLINE_EVENT_LIMIT` (default 1000) and
 `OFFLINE_SMS_LIMIT` (default 200). At the limit, the firmware refuses the new
@@ -385,12 +434,18 @@ scan and shows a storage error rather than overwriting queued events.
    - Add GPS; confirm `[gps] ...` fixes in the monitor and that scans still work
      with the antenna disconnected.
    - Add the SIM800L on its own supply; confirm `SIM800L ready` and one test SMS.
-   - Add Wi-Fi/Node-RED; confirm roster sync, event sync and parent e-mail.
+   - Add Wi-Fi/Node-RED; confirm `GET /schoolmove/api/devices/roster` syncs the
+     card list, events upload and parent e-mail is sent.
    - Restart the ESP32 mid-trip and confirm the trip and onboard count resume.
+   - Start a trip, unplug the router, scan a card, then restore the router and
+     confirm the unit shows `T* sync`, binds the trip and uploads the queued
+     scan without duplicates.
 
-Physical hardware tests have **not** been run for this repository. Firmware
-compilation also requires PlatformIO, which is not installed in the development
-environment used to prepare this change.
+Physical hardware tests have **not** been run for this repository. The firmware
+was compile-checked with `arduino-cli` against the ESP32 Arduino core 3.3.12 and
+the libraries pinned in `hardware/esp32/platformio.ini`, but only a bench test
+on the real unit can confirm the wiring, the SIM800L power supply and the GPS
+antenna.
 
 ---
 

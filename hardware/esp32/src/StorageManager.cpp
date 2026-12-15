@@ -167,6 +167,32 @@ bool StorageManager::appendRejected(const String& jsonLine) {
   return appendLine(rejectedPath(), jsonLine);
 }
 
+bool StorageManager::remapTripId(int fromTripId, int toTripId) {
+  MutexGuard guard(mutex_);
+  if (fromTripId == toTripId) return true;
+  std::vector<String> lines;
+  if (!readLines(eventPath(), lines)) return false;
+  if (lines.empty()) return true;
+
+  const String needle = "\"trip_id\":" + String(fromTripId) + ",";
+  const String replacement = "\"trip_id\":" + String(toTripId) + ",";
+  bool changed = false;
+  for (String& line : lines) {
+    // Arduino String::replace() returns void on the ESP32 core.
+    if (line.indexOf(needle) >= 0) {
+      line.replace(needle, replacement);
+      changed = true;
+    }
+  }
+  if (!changed) return true;
+  if (!writeLines(eventPath(), lines)) return false;
+  Serial.printf(
+      "[storage] re-keyed queued events from trip #%d to #%d\n",
+      fromTripId,
+      toTripId);
+  return true;
+}
+
 bool StorageManager::saveRoster(const String& json) {
   MutexGuard guard(mutex_);
   File file = LittleFS.open(rosterPath(), "w");

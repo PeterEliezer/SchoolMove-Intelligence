@@ -36,13 +36,16 @@ void RfidManager::handleUid(const String& uid) {
   String message;
   switch (result.status) {
     case ScanStatus::NO_TRIP:
-      message = "No active trip";
+      message = TripManager::instance().isClosing() ? "Trip closing" : "No active trip";
       AlertManager::instance().trigger(AlertLevel::ERROR, message);
       break;
-    case ScanStatus::UNKNOWN_CARD:
-      message = "Unknown card";
+    case ScanStatus::UNKNOWN_CARD: {
+      String tail = uid.length() > 4 ? uid.substring(uid.length() - 4) : uid;
+      message = "Unknown " + tail;
       AlertManager::instance().trigger(AlertLevel::ERROR, message);
+      Serial.printf("[rfid] unknown card %s; authorise it on the dashboard first\n", uid.c_str());
       break;
+    }
     case ScanStatus::DUPLICATE:
       AlertManager::instance().trigger(AlertLevel::WARNING, "Card already scanned", 1500);
       break;
